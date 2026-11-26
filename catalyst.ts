@@ -21,6 +21,9 @@ export const catalystConfig: CatalystConfig = {
   environment: (import.meta.env.MODE === 'production' ? 'production' : 'development')
 };
 
+export const CATALYST_STRATUS_BUCKET = import.meta.env.VITE_CATALYST_STRATUS_BUCKET || 'invoicepro-assets-76189';
+export const CATALYST_STRATUS_BUCKET_URL = import.meta.env.VITE_CATALYST_STRATUS_BUCKET_URL || 'https://invoicepro-assets-76189-development.zohostratus.in';
+
 export const CATALYST_TABLE_IDS = {
   companies: '76189000000025001',
   clients: '76189000000013077',

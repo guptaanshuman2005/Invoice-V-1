@@ -98,9 +98,9 @@ const CompanyManager: React.FC<CompanyManagerProps> = ({ onAddCompany, onLogout 
                 };
                 reader.readAsDataURL(file);
 
-                // Upload to Zoho Catalyst File Store / Stratus
+                // Upload to Zoho Catalyst Stratus
                 const path = `${type}s/temp_${Date.now()}_${file.name}`;
-                const publicUrl = await uploadFileToCatalyst(file, 'company-assets', path);
+                const publicUrl = await uploadFileToCatalyst(file, undefined, path);
                 
                 if (publicUrl) {
                     setDetails(prev => ({ ...prev, [type]: publicUrl }));

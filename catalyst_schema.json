@@ -179,9 +179,13 @@
       ]
     }
   ],
-  "fileStoreBuckets": [
+  "stratusBuckets": [
     {
-      "bucketName": "company-assets",
+      "bucketName": "invoicepro-assets-76189",
+      "type": "public",
+      "encryption": true,
+      "versioning": false,
+      "bucketUrl": "https://invoicepro-assets-76189-development.zohostratus.in",
       "description": "Storage for company logos, digital signatures, and bill attachments"
     }
   ]
