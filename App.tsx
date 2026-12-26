@@ -16,6 +16,7 @@ import { createDemoCompany } from './demoData';
 import CompanyManager from './components/CompanyManager';
 import UserProfile from './components/UserProfile';
 import SubscriptionPrompt from './components/SubscriptionPrompt';
+import PaymentThankYouModal, { type PaymentConfirmationDetails } from './components/PaymentThankYouModal';
 import PrivacyPolicy from './components/PrivacyPolicy';
 import TermsOfService from './components/TermsOfService';
 import FeedbackModal from './components/FeedbackModal';
@@ -34,6 +35,7 @@ import { getFirebaseSession, onFirebaseAuthStateChange, signOutFirebase } from '
 import { trackPageView, trackEvent } from './utils/analytics';
 import { toast } from 'sonner';
 import { checkInvoiceQuota } from './utils/subscriptionUtils';
+import { verifyCashfreeOrder, SUBSCRIPTION_PLANS } from './utils/cashfree';
 
 const simpleHash = (s: string) => {
     let h = 0;
@@ -94,6 +96,7 @@ const App: React.FC = () => {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [isCompanySwitcherOpen, setIsCompanySwitcherOpen] = useState(false);
   const [isSubscriptionPromptOpen, setIsSubscriptionPromptOpen] = useState(false);
+  const [paymentConfirmation, setPaymentConfirmation] = useState<PaymentConfirmationDetails | null>(null);
   const [isFeedbackModalOpen, setIsFeedbackModalOpen] = useState(false);
   
   // Global Search State
@@ -257,19 +260,86 @@ const App: React.FC = () => {
     trackPageView(activeView);
   }, [activeView]);
 
+  // Replay-protected subscription activation helper
+  const activatePaidSubscription = (planId: 'basic' | 'standard' | 'premium', orderId: string) => {
+    if (!activeCompany) return false;
+    const processedKey = 'invoicepro_processed_orders';
+    let localProcessed: string[] = [];
+    try {
+      localProcessed = JSON.parse(localStorage.getItem(processedKey) || '[]');
+    } catch {}
+
+    const alreadyProcessed =
+      activeCompany.subscription?.processedOrderIds?.includes(orderId) ||
+      activeCompany.subscription?.lastOrderId === orderId ||
+      localProcessed.includes(orderId);
+
+    if (alreadyProcessed) {
+      toast.info('This payment order has already been applied to your account.');
+      return false;
+    }
+
+    const plan = SUBSCRIPTION_PLANS[planId];
+    if (!plan) return false;
+
+    const months = { basic: 1, standard: 3, premium: 12 };
+    const endDate = new Date();
+    endDate.setMonth(endDate.getMonth() + (months[planId] || 1));
+
+    const updatedProcessedIds = [
+      ...(activeCompany.subscription?.processedOrderIds || []),
+      orderId,
+    ].slice(-50);
+
+    const updatedCompany: Company = {
+      ...activeCompany,
+      subscription: {
+        plan: planId,
+        status: 'active',
+        invoiceCount: activeCompany.subscription?.invoiceCount || 0,
+        invoiceLimit: plan.invoiceLimit,
+        addonInvoices: activeCompany.subscription?.addonInvoices || 0,
+        currentPeriodEnd: endDate.toISOString(),
+        lastOrderId: orderId,
+        processedOrderIds: updatedProcessedIds,
+      },
+    };
+
+    try {
+      localStorage.setItem(processedKey, JSON.stringify([...localProcessed, orderId].slice(-50)));
+    } catch {}
+
+    handleUpdateCompany(updatedCompany);
+    trackEvent('subscription_activated', { plan: planId, orderId, amount: plan.amount });
+    setPaymentConfirmation({
+      planName: `${plan.name} (${plan.billingPeriod})`,
+      amount: plan.amount,
+      invoiceLimit: plan.invoiceLimit,
+      orderId,
+      validUntil: endDate.toISOString(),
+    });
+    return true;
+  };
+
+  // Verify Cashfree redirect return (?order_id=...) server-side before activating
   useEffect(() => {
     const urlParams = new URLSearchParams(window.location.search);
-    const sessionId = urlParams.get('session_id');
     const orderId = urlParams.get('order_id');
-    const orderStatus = urlParams.get('status');
+    if (!orderId || !activeCompany) return;
 
-    if (sessionId || orderId) {
-      window.history.replaceState({}, document.title, window.location.pathname);
-      if (orderStatus === 'SUCCESS' || sessionId) {
-        toast.success('Subscription payment confirmed! Your invoice limit has been upgraded.');
+    window.history.replaceState({}, document.title, window.location.pathname);
+
+    (async () => {
+      const verified = await verifyCashfreeOrder(orderId);
+      if (verified?.paid && verified.planId) {
+        activatePaidSubscription(verified.planId, orderId);
+      } else if (verified) {
+        toast.error(`Payment status is ${verified.orderStatus}. Plan was not upgraded.`);
+      } else {
+        toast.error('Unable to verify payment order right now. Please contact support if debited.');
       }
-    }
-  }, []);
+    })();
+  }, [activeCompany?.id]);
 
   useEffect(() => {
     getFirebaseSession().then(user => {
@@ -1450,28 +1520,16 @@ const App: React.FC = () => {
           isDemoMode={isDemoMode}
           onExitDemoToAuth={() => handleExitDemoToAuth('signup')}
           onSubscribe={(planId, orderId) => {
-            if (!activeCompany) return;
-            const limits = { basic: 50, standard: 200, premium: 1000 };
-            const months = { basic: 1, standard: 3, premium: 12 };
-            const endDate = new Date();
-            endDate.setMonth(endDate.getMonth() + (months[planId] || 1));
-
-            const updatedCompany: Company = {
-              ...activeCompany,
-              subscription: {
-                plan: planId,
-                status: 'active',
-                invoiceCount: activeCompany.subscription?.invoiceCount || 0,
-                invoiceLimit: limits[planId] || 50,
-                addonInvoices: activeCompany.subscription?.addonInvoices || 0,
-                currentPeriodEnd: endDate.toISOString()
-              }
-            };
-
-            handleUpdateCompany(updatedCompany);
-            trackEvent('subscription_activated', { plan: planId, orderId });
+            activatePaidSubscription(planId, orderId);
             setIsSubscriptionPromptOpen(false);
           }} 
+        />
+
+        <PaymentThankYouModal
+          isOpen={!!paymentConfirmation}
+          onClose={() => setPaymentConfirmation(null)}
+          details={paymentConfirmation}
+          onCreateInvoice={() => setActiveView('NewInvoice')}
         />
     </div>
   );

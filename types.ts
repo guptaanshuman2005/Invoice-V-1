@@ -165,6 +165,8 @@ export interface Subscription {
   invoiceCount: number;
   invoiceLimit: number;
   addonInvoices?: number;
+  lastOrderId?: string;
+  processedOrderIds?: string[];
 }
 
 export interface Expense {

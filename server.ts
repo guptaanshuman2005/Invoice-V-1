@@ -57,33 +57,49 @@ async function startServer() {
   const CASHFREE_ENV = (process.env.CASHFREE_ENV || process.env.VITE_CASHFREE_ENV) === 'production' ? 'production' : 'sandbox';
   const CASHFREE_BASE_URL = CASHFREE_ENV === 'production' ? 'https://api.cashfree.com/pg' : 'https://sandbox.cashfree.com/pg';
 
-  // Cashfree: Create Order (S2S with 2026-01-01 API)
+  // Authoritative server-side plan catalog (NEVER trust order_amount from client)
+  const OFFICIAL_PLANS: Record<string, { id: string; name: string; amount: number; invoiceLimit: number }> = {
+    basic: { id: 'basic', name: 'Basic Monthly', amount: 49, invoiceLimit: 50 },
+    standard: { id: 'standard', name: 'Standard Quarterly', amount: 129, invoiceLimit: 200 },
+    premium: { id: 'premium', name: 'Premium Annual', amount: 399, invoiceLimit: 1000 },
+    addon_50: { id: 'addon_50', name: 'Add-on 50 Invoices', amount: 29, invoiceLimit: 50 },
+    addon_200: { id: 'addon_200', name: 'Add-on 200 Invoices', amount: 89, invoiceLimit: 200 },
+    addon_500: { id: 'addon_500', name: 'Add-on 500 Invoices', amount: 199, invoiceLimit: 500 },
+  };
+
+  // Cashfree: Create Order (S2S with 2026-01-01 API & server-authoritative pricing)
   app.post("/api/cashfree/create-order", async (req, res) => {
     try {
-      const { order_id, order_amount, customer_details, order_note } = req.body;
+      const { plan_id, order_id, customer_details } = req.body;
       if (!CASHFREE_APP_ID || !CASHFREE_SECRET_KEY) {
         return res.status(500).json({ error: "Cashfree credentials are not configured on server" });
       }
-      const parsedAmount = Number(order_amount);
-      if (!Number.isFinite(parsedAmount) || parsedAmount <= 0 || parsedAmount > 500000) {
-        return res.status(400).json({ error: "Invalid order_amount" });
+      const plan = OFFICIAL_PLANS[plan_id];
+      if (!plan) {
+        return res.status(400).json({ error: "Invalid or unsupported plan_id" });
       }
 
+      const cleanOrderId = (order_id || `order_sub_${plan.id}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 50);
+      const origin = (req.headers.origin || 'http://localhost:3000').replace(/\/+$/, '');
+
       const payload = {
-        order_id: order_id || `order_sub_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-        order_amount: parsedAmount,
+        order_id: cleanOrderId,
+        order_amount: plan.amount,
         order_currency: "INR",
         customer_details: {
-          customer_id: customer_details?.customer_id || "cust_guest",
+          customer_id: (customer_details?.customer_id || "cust_guest").replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 50),
           customer_name: customer_details?.customer_name || "Valued Customer",
           customer_email: customer_details?.customer_email || "customer@example.com",
-          customer_phone: customer_details?.customer_phone || "9999999999",
+          customer_phone: (customer_details?.customer_phone || "9999999999").replace(/[^0-9]/g, '').slice(-10) || "9999999999",
         },
         order_meta: {
-          return_url: `${req.headers.origin || 'http://localhost:3000'}/?order_id={order_id}&status={order_status}`,
-          notify_url: `${req.headers.origin || 'http://localhost:3000'}/api/cashfree/webhook`,
+          return_url: `${origin}/?order_id=${encodeURIComponent(cleanOrderId)}`,
+          notify_url: `${origin}/api/cashfree/webhook`,
         },
-        order_note: order_note || "InvoiceProIn Plan Subscription",
+        order_tags: {
+          plan_id: plan.id,
+        },
+        order_note: `InvoiceProIn ${plan.name} (${plan.invoiceLimit} invoices)`,
       };
 
       const cfRes = await fetch(`${CASHFREE_BASE_URL}/orders`, {
@@ -102,7 +118,15 @@ async function startServer() {
         return res.status(cfRes.status).json(data);
       }
 
-      return res.json(data);
+      const planId = data.order_tags?.plan_id || null;
+      const expectedPlan = planId ? OFFICIAL_PLANS[planId] : null;
+      const amountMatches = expectedPlan ? Number(data.order_amount) >= expectedPlan.amount : true;
+
+      return res.json({
+        ...data,
+        verified_paid: data.order_status === 'PAID' && amountMatches,
+        plan_id: planId,
+      });
     } catch (err: any) {
       console.error("[Cashfree Create Order Error]", err);
       return res.status(500).json({ error: err.message || "Failed to create Cashfree order" });
@@ -135,7 +159,15 @@ async function startServer() {
         return res.status(cfRes.status).json(data);
       }
 
-      return res.json(data);
+      const planId = data.order_tags?.plan_id || null;
+      const expectedPlan = planId ? OFFICIAL_PLANS[planId] : null;
+      const amountMatches = expectedPlan ? Number(data.order_amount) >= expectedPlan.amount : true;
+
+      return res.json({
+        ...data,
+        verified_paid: data.order_status === 'PAID' && amountMatches,
+        plan_id: planId,
+      });
     } catch (err: any) {
       console.error("[Cashfree Verify Order Error]", err);
       return res.status(500).json({ error: err.message || "Failed to verify Cashfree order" });

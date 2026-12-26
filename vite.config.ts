@@ -26,6 +26,23 @@ function cashfreeDevPlugin(env: Record<string, string>): Plugin {
                 return;
               }
               const parsed = bodyStr ? JSON.parse(bodyStr) : {};
+              const OFFICIAL_PLANS: Record<string, { id: string; name: string; amount: number; invoiceLimit: number }> = {
+                basic: { id: 'basic', name: 'Basic Monthly', amount: 49, invoiceLimit: 50 },
+                standard: { id: 'standard', name: 'Standard Quarterly', amount: 129, invoiceLimit: 200 },
+                premium: { id: 'premium', name: 'Premium Annual', amount: 399, invoiceLimit: 1000 },
+              };
+              const plan = OFFICIAL_PLANS[parsed.plan_id];
+              if (!plan) {
+                res.writeHead(400, { 'Content-Type': 'application/json' });
+                res.end(JSON.stringify({ error: 'Invalid or unsupported plan_id' }));
+                return;
+              }
+              const payload = {
+                ...parsed,
+                order_amount: plan.amount,
+                order_currency: 'INR',
+                order_tags: { plan_id: plan.id },
+              };
               const cfRes = await fetch(`${baseUrl}/orders`, {
                 method: 'POST',
                 headers: {
@@ -34,7 +51,7 @@ function cashfreeDevPlugin(env: Record<string, string>): Plugin {
                   'x-client-id': appId,
                   'x-client-secret': secretKey,
                 },
-                body: JSON.stringify(parsed),
+                body: JSON.stringify(payload),
               });
               const data = await cfRes.json();
               res.writeHead(cfRes.status, { 'Content-Type': 'application/json' });

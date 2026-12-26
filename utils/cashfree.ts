@@ -78,8 +78,69 @@ export async function getCashfreeInstance(): Promise<any> {
   });
 }
 
+const DEFAULT_CATALYST_FUNCTION_URL =
+  import.meta.env.VITE_CASHFREE_FUNCTION_URL ||
+  'https://invoicepro-60091577554.development.catalystserverless.in/server/cashfree_api/execute';
+
+const getCashfreeApiUrls = () => {
+  const isLocal =
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+  return {
+    isLocal,
+    createOrderUrl: isLocal ? '/api/cashfree/create-order' : `${DEFAULT_CATALYST_FUNCTION_URL}/create-order`,
+    verifyOrderBaseUrl: isLocal ? '/api/cashfree/verify-order' : `${DEFAULT_CATALYST_FUNCTION_URL}/verify-order`,
+  };
+};
+
+export interface VerifiedOrderResult {
+  paid: boolean;
+  orderId: string;
+  orderStatus: string;
+  orderAmount: number;
+  planId: 'basic' | 'standard' | 'premium' | null;
+}
+
 /**
- * Initiates checkout via Cashfree JS SDK or developer sandbox simulator
+ * Verifies a Cashfree order server-side and validates status + minimum amount.
+ */
+export async function verifyCashfreeOrder(
+  orderId: string,
+  expectedPlanId?: 'basic' | 'standard' | 'premium'
+): Promise<VerifiedOrderResult | null> {
+  if (!/^[a-zA-Z0-9_-]{1,50}$/.test(orderId)) return null;
+  const { verifyOrderBaseUrl } = getCashfreeApiUrls();
+
+  try {
+    const res = await fetch(`${verifyOrderBaseUrl}/${encodeURIComponent(orderId)}`);
+    if (!res.ok) return null;
+    const data = await res.json();
+
+    const rawPlanId = (data.plan_id || data.order_tags?.plan_id || expectedPlanId || null) as
+      | 'basic'
+      | 'standard'
+      | 'premium'
+      | null;
+    const plan = rawPlanId ? SUBSCRIPTION_PLANS[rawPlanId] : null;
+    const amount = Number(data.order_amount) || 0;
+    const amountValid = plan ? amount >= plan.amount : amount > 0;
+    const paid = data.order_status === 'PAID' && amountValid;
+
+    return {
+      paid,
+      orderId,
+      orderStatus: String(data.order_status || 'UNKNOWN'),
+      orderAmount: amount,
+      planId: plan ? plan.id : null,
+    };
+  } catch (err) {
+    console.error('[Cashfree] Server verification error:', err);
+    return null;
+  }
+}
+
+/**
+ * Initiates checkout via Cashfree JS SDK v3 with server-authoritative pricing & strict verification.
  */
 export async function initiateCashfreePayment({
   planId,
@@ -102,33 +163,24 @@ export async function initiateCashfreePayment({
     return;
   }
 
-  const orderId = `order_sub_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+  const orderId = `order_sub_${plan.id}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
   const cleanPhone = customerPhone.replace(/[^0-9]/g, '').slice(-10) || '9999999999';
   const cleanCustomerId = (customerEmail ? customerEmail.replace(/[^a-zA-Z0-9_-]/g, '_') : 'guest_cust').slice(0, 50);
 
+  // Send plan_id — server looks up authoritative INR amount (prevents client price tampering)
   const orderPayload = {
+    plan_id: plan.id,
     order_id: orderId,
-    order_amount: plan.amount,
-    order_currency: 'INR',
     customer_details: {
       customer_id: cleanCustomerId,
       customer_name: customerName || 'Valued Customer',
-      customer_email: customerEmail || 'billing@example.com',
+      customer_email: customerEmail || 'billing@invoicein.onslate.in',
       customer_phone: cleanPhone,
     },
-    order_meta: {
-      return_url: (typeof window !== 'undefined' && !window.location.hostname.includes('localhost') && !window.location.hostname.includes('127.0.0.1'))
-        ? `${window.location.origin.replace(/\/+$/, '')}/`
-        : 'https://invoiceproin.onslate.in/',
-      notify_url: 'https://invoiceproin.onslate.in/api/cashfree/webhook',
-    },
-    order_note: `InvoiceProIn ${plan.name} Tier (${plan.invoiceLimit} invoices included)`,
   };
 
-  const CATALYST_FUNCTION_URL = 'https://invoicepro-60091577554.development.catalystserverless.in/server/cashfree_api/execute';
-  const isLocal = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-  const createOrderUrl = isLocal ? '/api/cashfree/create-order' : `${CATALYST_FUNCTION_URL}/create-order`;
-  const verifyOrderBaseUrl = isLocal ? '/api/cashfree/verify-order' : `${CATALYST_FUNCTION_URL}/verify-order`;
+  const { isLocal, createOrderUrl } = getCashfreeApiUrls();
+  const mode = getCashfreeMode();
 
   // Attempt backend S2S order creation
   try {
@@ -152,45 +204,56 @@ export async function initiateCashfreePayment({
             redirectTarget: '_modal',
           });
 
-          // ⚠️ Handle the 3 terminal states of cashfree.checkout
+          // Handle the 3 terminal states of cashfree.checkout
           if (result.error) {
-            // User closed the modal or network issue - not necessarily a hard failure
             onFailure(new Error(result.error.message || 'Payment was not completed.'));
             return;
           }
 
           if (result.redirect) {
-            // Redirect checkout active - page will reload via return_url
+            // Redirect checkout active - page will reload via return_url with ?order_id=...
             return;
           }
 
           if (result.paymentDetails) {
-            // User submitted payment - verify server-side for PAID status
-            try {
-              const verifyRes = await fetch(`${verifyOrderBaseUrl}/${orderId}`);
-              if (verifyRes.ok) {
-                const verifyData = await verifyRes.json();
-                if (verifyData.order_status === 'PAID') {
-                  onSuccess(orderId, plan);
-                  return;
-                }
-              }
-            } catch {
-              // Fallback to optimistic success if verify endpoint had transient network error
+            // Strictly verify server-side for PAID status & exact amount before upgrading
+            const verified = await verifyCashfreeOrder(orderId, plan.id);
+            if (verified?.paid) {
+              onSuccess(orderId, plan);
+            } else {
+              onFailure(
+                new Error(
+                  `Payment could not be verified yet (status: ${verified?.orderStatus || 'PENDING'}). If money was debited, it will reflect shortly.`
+                )
+              );
             }
-            onSuccess(orderId, plan);
             return;
           }
         }
       }
+    } else {
+      const errData = await response.json().catch(() => ({}));
+      if (mode === 'production') {
+        onFailure(new Error(errData?.message || errData?.error || 'Could not initiate payment. Please try again.'));
+        return;
+      }
     }
   } catch (backendErr) {
-    console.warn('[Cashfree] Backend S2S creation unavailable, falling back:', backendErr);
+    console.warn('[Cashfree] Backend S2S creation unavailable:', backendErr);
+    if (mode === 'production') {
+      onFailure(new Error('Payment server is temporarily unreachable. Please try again in a moment.'));
+      return;
+    }
   }
 
-  // Developer Sandbox Simulator Fallback (Ensures zero-downtime testing)
+  // Local-only Sandbox Simulator Fallback (NEVER allowed in production mode)
+  if (!isLocal || mode === 'production') {
+    onFailure(new Error('Payment gateway could not be initialized. Please try again later.'));
+    return;
+  }
+
   const isConfirmed = window.confirm(
-    `[Cashfree Sandbox Checkout]\n\n` +
+    `[Local Sandbox Simulator]\n\n` +
     `Plan: ${plan.name} (₹${plan.amount} / ${plan.billingPeriod})\n` +
     `Limit: ${plan.invoiceLimit} Invoices Included\n` +
     `Customer: ${customerName || customerEmail}\n` +
