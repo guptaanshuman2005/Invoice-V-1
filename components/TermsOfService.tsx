@@ -42,12 +42,26 @@ const TermsOfService: React.FC<TermsOfServiceProps> = ({ onBack }) => {
             </section>
 
             <section>
-              <h2 className="text-xl font-semibold text-slate-900 dark:text-white mb-3">5. Limitation of Liability</h2>
+              <h2 className="text-xl font-semibold text-slate-900 dark:text-white mb-3">5. Subscriptions, Cancellations &amp; Refunds</h2>
+              <p>InvoiceProIn offers transparent subscription plans and invoice add-on packs priced in Indian Rupees (INR). Payments are processed securely via Cashfree Payments.</p>
+              <ul className="list-disc pl-5 mt-2 space-y-1">
+                <li><strong>Cancellations:</strong> You may cancel your subscription at any time from <em>Settings → Billing &amp; Usage</em>. Your existing paid access and invoice credits remain active until the end of your current billing period.</li>
+                <li><strong>Refunds:</strong> If you are accidentally double-charged or experience a verified technical billing issue, email{' '}
+                  <a href={`mailto:${BRAND_CONFIG.supportEmail}`} className="text-indigo-600 dark:text-indigo-400 hover:underline font-medium">
+                    {BRAND_CONFIG.supportEmail}
+                  </a>{' '}
+                  with your Order ID within <strong>7 days</strong> of payment. Approved refunds are credited back to the original payment method within <strong>5–7 business days</strong>.
+                </li>
+              </ul>
+            </section>
+
+            <section>
+              <h2 className="text-xl font-semibold text-slate-900 dark:text-white mb-3">6. Limitation of Liability</h2>
               <p>In no event shall InvoiceProIn, nor its directors, employees, partners, agents, suppliers, or affiliates, be liable for any indirect, incidental, special, consequential or punitive damages, including without limitation, loss of profits, data, use, goodwill, or other intangible losses, resulting from your access to or use of or inability to access or use the Service.</p>
             </section>
 
             <section>
-              <h2 className="text-xl font-semibold text-slate-900 dark:text-white mb-3">6. Governing Law &amp; Support</h2>
+              <h2 className="text-xl font-semibold text-slate-900 dark:text-white mb-3">7. Governing Law &amp; Contact Us</h2>
               <p>These Terms shall be governed and construed in accordance with the laws of {BRAND_CONFIG.legalJurisdiction}, without regard to its conflict of law provisions.</p>
               <p className="mt-2">
                 For billing, refund, or support inquiries, email us at{' '}
