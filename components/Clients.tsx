@@ -1351,8 +1351,18 @@ const Clients: React.FC<ClientsProps> = ({ clients, setClients, invoices, compan
       const emailError = validateEmail(client.email);
       if(client.email && emailError) newErrors.email = emailError;
       
-      const gstinError = validateGstin(client.gstin);
-      if(client.gstin && gstinError) newErrors.gstin = gstinError;
+      const cleanGstin = (client.gstin || '').trim().toUpperCase();
+      const gstinError = validateGstin(cleanGstin, { expectedState: client.state });
+      if (cleanGstin && gstinError) {
+          newErrors.gstin = gstinError;
+      } else if (cleanGstin) {
+          const duplicateClient = clients.find(
+              c => c.id !== client.id && (c.gstin || '').trim().toUpperCase() === cleanGstin
+          );
+          if (duplicateClient) {
+              newErrors.gstin = `This GSTIN is already assigned to client "${duplicateClient.name}".`;
+          }
+      }
       
       setErrors(newErrors);
       return Object.keys(newErrors).length === 0;

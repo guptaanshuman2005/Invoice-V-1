@@ -154,11 +154,22 @@ const CompanyManager: React.FC<CompanyManagerProps> = ({ onAddCompany, onLogout 
         }
 
         if (details.gstin) {
+            const cleanGstin = details.gstin.trim().toUpperCase();
+            const gstinFullError = validateGstin(cleanGstin, {
+                expectedState: details.state,
+                expectedPan: details.pan,
+            });
+            if (gstinFullError) {
+                setErrors({ gstin: gstinFullError });
+                return;
+            }
             try {
                 if (isCatalystConfigured) {
-                    const results = await executeZCQLQuery(`SELECT ROWID FROM companies WHERE details LIKE '%${details.gstin}%'`);
+                    const results = await executeZCQLQuery(
+                        `SELECT ROWID FROM companies WHERE gstin = '${cleanGstin}' OR details LIKE '%"gstin":"${cleanGstin}"%'`
+                    );
                     if (results && results.length > 0) {
-                        setErrors({ gstin: 'A company with this GSTIN is already registered on another account.' });
+                        setErrors({ gstin: 'This GSTIN is already registered to another account.' });
                         return;
                     }
                 }

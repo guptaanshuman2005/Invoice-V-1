@@ -1,8 +1,17 @@
 
-import React from 'react';
+import { STATE_TO_GST_CODE } from '../constants';
 
 // --- REGEX CONSTANTS ---
-const GSTIN_REGEX = /^\d{2}[A-Z]{5}\d{4}[A-Z]{1}[A-Z\d]{1}Z[A-Z\d]{1}$/;
+const GSTIN_REGEX = /^\d{2}[A-Z]{5}\d{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/;
+const GSTIN_CHARSET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+const VALID_GST_STATE_CODES = new Set<string>([
+  ...Object.values(STATE_TO_GST_CODE),
+  '97', // Other Territory
+  '99', // Centre Jurisdiction
+]);
+const GST_CODE_TO_STATE: Record<string, string> = Object.fromEntries(
+  Object.entries(STATE_TO_GST_CODE).map(([state, code]) => [code, state])
+);
 const PAN_REGEX = /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/;
 const IFSC_REGEX = /^[A-Z]{4}0[A-Z0-9]{6}$/;
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -51,14 +60,80 @@ export const fetchLocationByPincode = async (pincode: string): Promise<{ city: s
 // --- VALIDATION FUNCTIONS ---
 
 /**
- * Validates a GSTIN number format.
- * @param gstin The GSTIN string to validate.
- * @returns An error message string if invalid, otherwise null.
+ * Computes the official 15th-character Mod-36 GSTIN checksum digit.
  */
-export const validateGstin = (gstin: string): string | null => {
-    if (gstin && !GSTIN_REGEX.test(gstin)) {
-        return 'Invalid GSTIN format. Should be like 22AAAAA0000A1Z5.';
+export const computeGstinChecksum = (first14: string): string => {
+    let sum = 0;
+    for (let i = 0; i < 14; i++) {
+        const codePoint = GSTIN_CHARSET.indexOf(first14[i]);
+        if (codePoint === -1) return '';
+        const factor = i % 2 === 0 ? 1 : 2;
+        const product = codePoint * factor;
+        sum += Math.floor(product / 36) + (product % 36);
     }
+    const checkCodePoint = (36 - (sum % 36)) % 36;
+    return GSTIN_CHARSET[checkCodePoint];
+};
+
+/**
+ * Extracts the embedded 10-character PAN (characters 3–12) from a valid GSTIN.
+ */
+export const extractPanFromGstin = (gstin: string): string => {
+    const clean = (gstin || '').trim().toUpperCase();
+    return clean.length >= 12 ? clean.slice(2, 12) : '';
+};
+
+/**
+ * Maps the 2-digit GSTIN state code prefix to the Indian state name.
+ */
+export const getStateFromGstin = (gstin: string): string | null => {
+    const clean = (gstin || '').trim().toUpperCase();
+    if (clean.length < 2) return null;
+    return GST_CODE_TO_STATE[clean.slice(0, 2)] || null;
+};
+
+/**
+ * Validates an Indian GSTIN:
+ * 1. 15-character structure
+ * 2. Official Indian GST State Code (01–38, 97, 99)
+ * 3. Official 15th-digit Mod-36 Checksum
+ * 4. Optional consistency check against selected State and PAN
+ */
+export const validateGstin = (
+    gstin: string,
+    options?: { expectedState?: string; expectedPan?: string }
+): string | null => {
+    if (!gstin) return null;
+    const clean = gstin.trim().toUpperCase();
+
+    if (!GSTIN_REGEX.test(clean)) {
+        return 'Invalid GSTIN format. Must be 15 characters (e.g. 27AABCU9603R1ZM).';
+    }
+
+    const stateCode = clean.slice(0, 2);
+    if (!VALID_GST_STATE_CODES.has(stateCode)) {
+        return `Invalid GST state code "${stateCode}".`;
+    }
+
+    const expectedCheckDigit = computeGstinChecksum(clean.slice(0, 14));
+    if (clean[14] !== expectedCheckDigit) {
+        return 'Invalid GSTIN checksum digit. Please double-check your 15-digit GSTIN.';
+    }
+
+    if (options?.expectedPan) {
+        const cleanPan = options.expectedPan.trim().toUpperCase();
+        if (PAN_REGEX.test(cleanPan) && clean.slice(2, 12) !== cleanPan) {
+            return `GSTIN PAN (${clean.slice(2, 12)}) does not match your entered PAN (${cleanPan}).`;
+        }
+    }
+
+    if (options?.expectedState) {
+        const expectedCode = STATE_TO_GST_CODE[options.expectedState];
+        if (expectedCode && stateCode !== expectedCode) {
+            return `GSTIN state code (${stateCode}) does not match selected state (${options.expectedState} - ${expectedCode}).`;
+        }
+    }
+
     return null;
 };
 

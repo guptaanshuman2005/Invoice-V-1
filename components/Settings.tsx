@@ -293,12 +293,36 @@ const Settings: React.FC<SettingsProps> = ({
         return;
     }
 
-    if (details.gstin && details.gstin !== activeCompany.details.gstin) {
+    const cleanGstin = (details.gstin || '').trim().toUpperCase();
+    const prevGstin = (activeCompany.details.gstin || '').trim().toUpperCase();
+
+    if (cleanGstin) {
+        const gstinFullError = validateGstin(cleanGstin, {
+            expectedState: details.state,
+            expectedPan: details.pan,
+        });
+        if (gstinFullError) {
+            setDetailErrors(prev => ({ ...prev, gstin: gstinFullError }));
+            setSaveError(gstinFullError);
+            setTimeout(() => setSaveError(null), 5000);
+            return;
+        }
+    }
+
+    if (cleanGstin && cleanGstin !== prevGstin) {
         try {
             if (isCatalystConfigured) {
-                const results = await executeZCQLQuery(`SELECT ROWID FROM companies WHERE details LIKE '%${details.gstin}%'`);
-                if (results && results.length > 0) {
-                    setSaveError('A company with this GSTIN is already registered on another account.');
+                const results = await executeZCQLQuery(
+                    `SELECT ROWID, owner_id FROM companies WHERE gstin = '${cleanGstin}' OR details LIKE '%"gstin":"${cleanGstin}"%'`
+                );
+                const ownedByOther = (results || []).some((row: any) => {
+                    const rec = row.companies || row;
+                    const rowId = String(rec.ROWID || '');
+                    return rowId && rowId !== String(activeCompany.id);
+                });
+                if (ownedByOther) {
+                    setDetailErrors(prev => ({ ...prev, gstin: 'This GSTIN is already registered to another account.' }));
+                    setSaveError('This GSTIN is already registered to another account.');
                     setTimeout(() => setSaveError(null), 5000);
                     return;
                 }
@@ -309,7 +333,7 @@ const Settings: React.FC<SettingsProps> = ({
     }
 
     setSaveError(null);
-    updateCompany({ ...activeCompany, details });
+    updateCompany({ ...activeCompany, details: { ...details, gstin: cleanGstin } });
     setShowSuccess(true);
     trackEvent('update_company_settings', { companyId: activeCompany.id });
     setTimeout(() => setShowSuccess(false), 3000);

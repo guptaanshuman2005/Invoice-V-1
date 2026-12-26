@@ -310,9 +310,11 @@ export function useCatalystCompanies(userId: string | undefined): [Company[], (v
           for (const company of newCompanies) {
             try {
               const companyId = company.id;
+              const normalizedGstin = (company.details?.gstin || '').trim().toUpperCase() || null;
               const compTable = catalystSdk.table.tableId(CATALYST_TABLE_IDS.companies);
               await compTable.addRow({
                 owner_id: company.ownerId || userId || 'default',
+                gstin: normalizedGstin,
                 details: JSON.stringify(company.details || {}),
                 subscription: JSON.stringify(company.subscription || {})
               }).catch(() => {});

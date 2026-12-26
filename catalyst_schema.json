@@ -10,6 +10,7 @@
       "columns": [
         { "columnName": "id", "dataType": "VarChar", "maxLength": 64, "isMandatory": true, "isUnique": true },
         { "columnName": "owner_id", "dataType": "VarChar", "maxLength": 64, "isMandatory": true },
+        { "columnName": "gstin", "dataType": "VarChar", "maxLength": 20, "isMandatory": false, "isUnique": true, "description": "Globally unique 15-character GSTIN (nullable for unregistered businesses)" },
         { "columnName": "details", "dataType": "VarChar", "maxLength": 8000, "description": "JSON serialized company profile, GSTIN, bank, logo and branding" },
         { "columnName": "subscription", "dataType": "VarChar", "maxLength": 1000, "description": "JSON plan status, tier, billing frequency" },
         { "columnName": "created_at", "dataType": "DateTime" },
