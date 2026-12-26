@@ -10,6 +10,8 @@ import { MessageCircle, FileText, Download, Trash2, CheckCircle, Clock, AlertCir
 import { InvoicePDF } from './InvoicePDF';
 import { Dropdown } from './common/Dropdown';
 import { sendInvoiceViaWhatsApp, sendPaymentReminderViaWhatsApp } from '../utils/whatsapp';
+import { sendInvoiceEmail } from '../utils/emailService';
+import { toast } from 'sonner';
 import { RecordPaymentModal } from './RecordPaymentModal';
 import { getInvoicePaymentSummary, printPaymentReceipt, sharePaymentReceiptWhatsApp, printAllReceiptsSummary, shareAllReceiptsWhatsApp } from '../utils/invoiceUtils';
 import { getFinancialYear } from '../utils/subscriptionUtils';
@@ -1047,6 +1049,41 @@ export const InvoiceView: React.FC<{
   const isPI = invoice.documentType === 'proforma';
   const resolvedTitle = isCN ? 'Credit Note' : isDN ? 'Debit Note' : isDC ? 'Delivery Challan' : isPI ? 'Proforma Invoice' : documentTitle;
   const [viewTab, setViewTab] = useState<'invoice' | 'receipts'>('invoice');
+  const [isEmailingInvoice, setIsEmailingInvoice] = useState(false);
+
+  const handleSendInvoiceEmail = async () => {
+      const clientEmail = invoice.client?.email?.trim();
+      if (!clientEmail) {
+          toast.error('This client does not have an email address saved. Add their email under Clients first.');
+          return;
+      }
+      setIsEmailingInvoice(true);
+      try {
+          const summary = getInvoicePaymentSummary(invoice);
+          const result = await sendInvoiceEmail({
+              to: clientEmail,
+              clientName: invoice.client?.name || 'Client',
+              companyName: company.details?.name || 'Business',
+              companyEmail: company.details?.email,
+              documentTitle: resolvedTitle,
+              invoiceNumber: num,
+              issueDate: invoice.issueDate,
+              dueDate: invoice.dueDate,
+              grandTotal: invoice.grandTotal,
+              balanceDue: summary.balanceDue,
+              upiId: company.details?.upiId,
+          });
+          if (result.ok) {
+              toast.success(`${resolvedTitle} emailed to ${clientEmail}!`);
+          } else if (result.skipped) {
+              toast.info('Email service is not activated yet on the server.');
+          } else {
+              toast.error(result.error || 'Could not send email.');
+          }
+      } finally {
+          setIsEmailingInvoice(false);
+      }
+  };
 
   const handleShareWhatsApp = async () => { 
       const num = invoice.invoiceNumber || (invoice as any).quotationNumber;
@@ -1290,6 +1327,9 @@ export const InvoiceView: React.FC<{
         </div>
         <div className="flex gap-3">
             <Button variant="secondary" onClick={onClose}>Close</Button>
+            <button onClick={handleSendInvoiceEmail} disabled={isEmailingInvoice} className="px-4 py-2 text-sm font-semibold rounded-xl shadow-sm focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-60 flex items-center gap-2 transition-all active:scale-95">
+                {isEmailingInvoice ? 'Sending...' : 'Email Client'}
+            </button>
             <button onClick={handleShareWhatsApp} className="px-4 py-2 text-sm font-semibold rounded-xl shadow-sm focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 bg-green-500 text-white hover:bg-green-600 flex items-center gap-2 transition-all active:scale-95"><WhatsAppIcon /> WhatsApp</button>
             
             <PDFDownloadLink 

@@ -17,6 +17,7 @@ import CompanyManager from './components/CompanyManager';
 import UserProfile from './components/UserProfile';
 import SubscriptionPrompt from './components/SubscriptionPrompt';
 import PaymentThankYouModal, { type PaymentConfirmationDetails } from './components/PaymentThankYouModal';
+import { sendPaymentReceiptEmail } from './utils/emailService';
 import PrivacyPolicy from './components/PrivacyPolicy';
 import TermsOfService from './components/TermsOfService';
 import FeedbackModal from './components/FeedbackModal';
@@ -318,6 +319,20 @@ const App: React.FC = () => {
       orderId,
       validUntil: endDate.toISOString(),
     });
+
+    // Fire-and-forget branded payment receipt email via Resend
+    const receiptEmail = currentUser?.email || activeCompany.details.email;
+    if (receiptEmail && receiptEmail.includes('@')) {
+      sendPaymentReceiptEmail({
+        to: receiptEmail,
+        customerName: currentUser?.name || activeCompany.details.name,
+        planName: `${plan.name} (${plan.billingPeriod})`,
+        amount: plan.amount,
+        orderId,
+        invoiceLimit: plan.invoiceLimit,
+        validUntil: endDate.toISOString(),
+      }).catch(() => {});
+    }
     return true;
   };
 
