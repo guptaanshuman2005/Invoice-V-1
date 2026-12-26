@@ -6,7 +6,7 @@ import Button from './common/Button';
 import Modal from './common/Modal';
 import { INDIAN_STATES } from '../constants';
 import { validateGstin, validatePan, validateEmail, validateIfsc, validateRequired, fetchLocationByPincode } from '../utils/validation';
-import { Building, Image as ImageIcon, Zap } from 'lucide-react';
+import { Building, Image as ImageIcon, Zap, Download, Upload, ShieldCheck, AlertTriangle } from 'lucide-react';
 import { trackEvent } from '../utils/analytics';
 import TemplatePreviewModal from './TemplatePreviewModal';
 import { executeZCQLQuery, isCatalystConfigured } from '../catalyst';
@@ -62,8 +62,10 @@ const Settings: React.FC<SettingsProps> = ({
   const [isBankDeleteConfirmOpen, setIsBankDeleteConfirmOpen] = useState(false);
   const [accountToDeleteId, setAccountToDeleteId] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'profile' | 'customization' | 'bank' | 'billing'>('profile');
+  const [activeTab, setActiveTab] = useState<'profile' | 'customization' | 'bank' | 'billing' | 'backup'>('profile');
   const [previewTemplate, setPreviewTemplate] = useState<string | null>(null);
+  const [pendingRestore, setPendingRestore] = useState<{ exportedAt?: string; company: Company } | null>(null);
+  const [restoreError, setRestoreError] = useState<string | null>(null);
 
   useEffect(() => {
     if (isDemoMode && activeTab === 'billing') {
@@ -85,6 +87,97 @@ const Settings: React.FC<SettingsProps> = ({
     setSignaturePreview(activeCompany.details.signature || null);
     setDetailErrors({});
   }, [activeCompany]);
+
+  const handleExportWorkspaceBackup = useCallback(() => {
+    try {
+      const payload = {
+        schemaVersion: 1,
+        app: 'InvoiceProIn',
+        exportedAt: new Date().toISOString(),
+        company: activeCompany,
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const safeName = (activeCompany.details.name || 'workspace').replace(/[^a-z0-9-_]+/gi, '_').slice(0, 40);
+      const dateStr = new Date().toISOString().split('T')[0];
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `InvoiceProIn-Backup-${safeName}-${dateStr}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      trackEvent('export_workspace_backup', {
+        invoices: activeCompany.invoices.length,
+        clients: activeCompany.clients.length,
+        items: activeCompany.items.length,
+      });
+      toast.success('Full workspace backup downloaded!');
+    } catch (err) {
+      console.error('Workspace backup failed:', err);
+      toast.error('Could not generate workspace backup.');
+    }
+  }, [activeCompany]);
+
+  const handleRestoreFileChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+    setRestoreError(null);
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.size > 15 * 1024 * 1024) {
+      setRestoreError('Backup file exceeds the 15 MB limit.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || ''));
+        const candidate: any = parsed?.company && typeof parsed.company === 'object' ? parsed.company : parsed;
+        if (
+          !candidate ||
+          typeof candidate !== 'object' ||
+          !candidate.details ||
+          typeof candidate.details.name !== 'string' ||
+          !Array.isArray(candidate.clients) ||
+          !Array.isArray(candidate.invoices)
+        ) {
+          setRestoreError('Invalid InvoiceProIn backup file. Please select a valid .json backup exported from InvoiceProIn.');
+          return;
+        }
+        const normalizedCompany: Company = {
+          ...activeCompany,
+          details: { ...activeCompany.details, ...candidate.details },
+          bankAccounts: Array.isArray(candidate.bankAccounts) ? candidate.bankAccounts : activeCompany.bankAccounts,
+          clients: candidate.clients,
+          invoices: candidate.invoices,
+          quotations: Array.isArray(candidate.quotations) ? candidate.quotations : [],
+          items: Array.isArray(candidate.items) ? candidate.items : [],
+          expenses: Array.isArray(candidate.expenses) ? candidate.expenses : [],
+          // Security guardrail: never allow a restored backup to overwrite company ID or active subscription/order replay state
+          id: activeCompany.id,
+          subscription: activeCompany.subscription,
+        };
+        setPendingRestore({
+          exportedAt: typeof parsed?.exportedAt === 'string' ? parsed.exportedAt : undefined,
+          company: normalizedCompany,
+        });
+      } catch {
+        setRestoreError('Could not read JSON file. The file appears corrupted or malformed.');
+      }
+    };
+    reader.readAsText(file);
+  }, [activeCompany]);
+
+  const confirmRestoreWorkspace = useCallback(() => {
+    if (!pendingRestore) return;
+    updateCompany(pendingRestore.company);
+    trackEvent('restore_workspace_backup', {
+      invoices: pendingRestore.company.invoices.length,
+      clients: pendingRestore.company.clients.length,
+    });
+    toast.success('Workspace restored successfully from backup!');
+    setPendingRestore(null);
+  }, [pendingRestore, updateCompany]);
 
   const handleSelectTemplateCard = (templateName: 'modern' | 'classic' | 'minimal' | 'tally' | 'custom') => {
     const updatedDetails = { ...details, invoiceTemplate: templateName };
@@ -444,7 +537,7 @@ const Settings: React.FC<SettingsProps> = ({
 
       {/* Tabs */}
       <div className="flex space-x-1 bg-slate-100 dark:bg-slate-800/50 p-1 rounded-xl overflow-x-auto">
-        {(isDemoMode ? ['profile', 'customization', 'bank'] : ['profile', 'customization', 'bank', 'billing']).map((tab) => (
+        {(isDemoMode ? ['profile', 'customization', 'bank', 'backup'] : ['profile', 'customization', 'bank', 'billing', 'backup']).map((tab) => (
           <button
             key={tab}
             onClick={() => setActiveTab(tab as any)}
@@ -454,7 +547,7 @@ const Settings: React.FC<SettingsProps> = ({
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-slate-700/50'
             }`}
           >
-            {tab === 'bank' ? 'Bank Accounts' : tab === 'billing' ? 'Billing & Usage' : tab}
+            {tab === 'bank' ? 'Bank Accounts' : tab === 'billing' ? 'Billing & Usage' : tab === 'backup' ? 'Data & Backup' : tab}
           </button>
         ))}
       </div>
@@ -978,6 +1071,80 @@ const Settings: React.FC<SettingsProps> = ({
             )}
           </div>
         )}
+
+        {/* Data & Backup Tab */}
+        {activeTab === 'backup' && (
+          <div className="space-y-6 animate-fade-in">
+            <div className="glass-panel p-8 rounded-2xl">
+              <div className="flex items-start justify-between gap-4 border-b border-slate-100 dark:border-slate-700/50 pb-5 mb-6">
+                <div>
+                  <h2 className="text-lg font-bold text-slate-900 dark:text-light-text flex items-center gap-2">
+                    <ShieldCheck className="w-5 h-5 text-emerald-500" />
+                    Full Workspace Backup &amp; Portability
+                  </h2>
+                  <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                    Your business data belongs 100% to you. Download a complete offline snapshot anytime for CA audits or safekeeping.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-6">
+                {[
+                  { label: 'Invoices', count: activeCompany.invoices.length },
+                  { label: 'Clients', count: activeCompany.clients.length },
+                  { label: 'Quotations', count: activeCompany.quotations?.length || 0 },
+                  { label: 'Inventory Items', count: activeCompany.items.length },
+                  { label: 'Expenses', count: activeCompany.expenses.length },
+                ].map((stat) => (
+                  <div key={stat.label} className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-700/60">
+                    <div className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums">{stat.count}</div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{stat.label}</div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="p-6 rounded-xl bg-slate-50/80 dark:bg-slate-900/50 border border-slate-200/70 dark:border-slate-700/60 flex flex-col justify-between">
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900 dark:text-white mb-1.5">1-Click Export Workspace JSON</h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed mb-5">
+                      Downloads a single timestamped <code className="px-1 py-0.5 bg-slate-200/70 dark:bg-slate-800 rounded">.json</code> file containing your company profile, bank accounts, clients, invoices, payment receipts, quotations, inventory, and expenses.
+                    </p>
+                  </div>
+                  <Button onClick={handleExportWorkspaceBackup} className="w-full justify-center gap-2">
+                    <Download className="w-4 h-4" />
+                    Download Full Backup (.json)
+                  </Button>
+                </div>
+
+                <div className="p-6 rounded-xl bg-slate-50/80 dark:bg-slate-900/50 border border-slate-200/70 dark:border-slate-700/60 flex flex-col justify-between">
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900 dark:text-white mb-1.5">Restore from Backup File</h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed mb-5">
+                      Restore a previously exported InvoiceProIn backup file into this company workspace. Your active subscription plan and billing credits are always preserved safely.
+                    </p>
+                    {restoreError && (
+                      <div className="mb-4 p-3 rounded-lg bg-red-50 dark:bg-red-950/30 border border-red-200 dark:border-red-800/50 text-xs text-red-700 dark:text-red-300 flex items-center gap-2">
+                        <AlertTriangle className="w-4 h-4 shrink-0" />
+                        <span>{restoreError}</span>
+                      </div>
+                    )}
+                  </div>
+                  <label className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm font-semibold cursor-pointer transition-colors">
+                    <Upload className="w-4 h-4" />
+                    Select Backup File (.json)
+                    <input
+                      type="file"
+                      accept=".json,application/json"
+                      onChange={handleRestoreFileChange}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Modals */}
@@ -987,6 +1154,41 @@ const Settings: React.FC<SettingsProps> = ({
               <Button variant="secondary" onClick={() => setIsBankModalOpen(false)}>Cancel</Button>
               <Button onClick={handleSaveBankAccount}>Save Account</Button>
           </div>
+      </Modal>
+
+      <Modal isOpen={pendingRestore !== null} onClose={() => setPendingRestore(null)} title="Confirm Workspace Restore">
+          {pendingRestore && (
+            <div className="p-6 space-y-4">
+              <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 text-xs text-amber-800 dark:text-amber-200 flex items-start gap-2.5">
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>
+                  This will replace the current records of <strong>{activeCompany.details.name}</strong> with the backup snapshot below. We recommend downloading a fresh backup first.
+                </span>
+              </div>
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 p-4 text-sm space-y-1.5">
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Backup Company</span>
+                  <span className="font-semibold text-slate-900 dark:text-white">{pendingRestore.company.details.name}</span>
+                </div>
+                {pendingRestore.exportedAt && (
+                  <div className="flex justify-between">
+                    <span className="text-slate-500">Exported On</span>
+                    <span className="font-medium text-slate-700 dark:text-slate-300">{new Date(pendingRestore.exportedAt).toLocaleString('en-IN')}</span>
+                  </div>
+                )}
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Records</span>
+                  <span className="font-medium text-slate-700 dark:text-slate-300">
+                    {pendingRestore.company.invoices.length} invoices · {pendingRestore.company.clients.length} clients · {pendingRestore.company.items.length} items · {pendingRestore.company.expenses.length} expenses
+                  </span>
+                </div>
+              </div>
+              <div className="flex justify-end gap-3 pt-2">
+                <Button variant="secondary" onClick={() => setPendingRestore(null)}>Cancel</Button>
+                <Button onClick={confirmRestoreWorkspace}>Restore Workspace</Button>
+              </div>
+            </div>
+          )}
       </Modal>
 
       <Modal isOpen={isBankDeleteConfirmOpen} onClose={() => setIsBankDeleteConfirmOpen(false)} title="Delete Bank Account">

@@ -4,6 +4,7 @@ import {
   Cpu, FileText, Package, Building2, CheckCircle2, ShieldCheck, Zap
 } from 'lucide-react';
 import Button from './common/Button';
+import { BRAND_CONFIG } from '../utils/brandConfig';
 
 interface LandingProps {
   onGetStarted: () => void;
@@ -379,7 +380,7 @@ const Landing: React.FC<LandingProps> = ({
               InvoicePro<span className="text-indigo-600 dark:text-indigo-400">In</span>
             </span>
           </div>
-          <div className="flex items-center gap-6">
+          <div className="flex flex-wrap items-center justify-center gap-6">
             <button onClick={onExploreDemo || onLaunchSandbox} className="text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">
               Interactive demo
             </button>
@@ -389,6 +390,12 @@ const Landing: React.FC<LandingProps> = ({
             <button onClick={onNavigateToTerms} className="text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors">
               Terms of service
             </button>
+            <a
+              href={`mailto:${BRAND_CONFIG.supportEmail}`}
+              className="text-xs font-medium text-zinc-600 dark:text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
+            >
+              {BRAND_CONFIG.supportEmail}
+            </a>
           </div>
           <p className="text-zinc-500 text-xs font-normal">
             © {new Date().getFullYear()} InvoiceProIn. All rights reserved.

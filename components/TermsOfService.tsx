@@ -1,5 +1,6 @@
 import React from 'react';
 import { ArrowLeft } from 'lucide-react';
+import { BRAND_CONFIG } from '../utils/brandConfig';
 
 interface TermsOfServiceProps {
   onBack: () => void;
@@ -46,8 +47,14 @@ const TermsOfService: React.FC<TermsOfServiceProps> = ({ onBack }) => {
             </section>
 
             <section>
-              <h2 className="text-xl font-semibold text-slate-900 dark:text-white mb-3">6. Governing Law</h2>
-              <p>These Terms shall be governed and construed in accordance with the laws of India, without regard to its conflict of law provisions.</p>
+              <h2 className="text-xl font-semibold text-slate-900 dark:text-white mb-3">6. Governing Law &amp; Support</h2>
+              <p>These Terms shall be governed and construed in accordance with the laws of {BRAND_CONFIG.legalJurisdiction}, without regard to its conflict of law provisions.</p>
+              <p className="mt-2">
+                For billing, refund, or support inquiries, email us at{' '}
+                <a href={`mailto:${BRAND_CONFIG.supportEmail}`} className="text-indigo-600 dark:text-indigo-400 hover:underline font-medium">
+                  {BRAND_CONFIG.supportEmail}
+                </a>.
+              </p>
             </section>
           </div>
         </div>

@@ -1,5 +1,6 @@
 import React from 'react';
 import { ArrowLeft } from 'lucide-react';
+import { BRAND_CONFIG } from '../utils/brandConfig';
 
 interface PrivacyPolicyProps {
   onBack: () => void;
@@ -51,7 +52,12 @@ const PrivacyPolicy: React.FC<PrivacyPolicyProps> = ({ onBack }) => {
 
             <section>
               <h2 className="text-xl font-semibold text-slate-900 dark:text-white mb-3">5. Contact Us</h2>
-              <p>If you have any questions about this Privacy Policy, please contact us at support@invoiceproin.onslate.in.</p>
+              <p>
+                If you have any questions about this Privacy Policy or wish to request data export/deletion, please contact us at{' '}
+                <a href={`mailto:${BRAND_CONFIG.supportEmail}`} className="text-indigo-600 dark:text-indigo-400 hover:underline font-medium">
+                  {BRAND_CONFIG.supportEmail}
+                </a>.
+              </p>
             </section>
           </div>
         </div>

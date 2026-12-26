@@ -4,6 +4,7 @@ import Modal from './common/Modal';
 import Button from './common/Button';
 import { trackEvent } from '../utils/analytics';
 import { initiateCashfreePayment, SubscriptionPlan, SUBSCRIPTION_PLANS } from '../utils/cashfree';
+import { BRAND_CONFIG } from '../utils/brandConfig';
 import { toast } from 'sonner';
 
 interface SubscriptionPromptProps {
@@ -46,7 +47,7 @@ const SubscriptionPrompt: React.FC<SubscriptionPromptProps> = ({
       await initiateCashfreePayment({
         planId,
         customerName: customerName || 'InvoiceProIn User',
-        customerEmail: customerEmail || 'billing@invoiceproin.onslate.in',
+        customerEmail: customerEmail || BRAND_CONFIG.billingEmail,
         customerPhone: customerPhone || '9820012345',
         onSuccess: (orderId: string, plan: SubscriptionPlan) => {
           setProcessingPlan(null);
