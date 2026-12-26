@@ -1,0 +1,39 @@
+# InvoiceProIn Robots Policy — Welcome Search Engines & AI Search Crawlers
+User-agent: *
+Allow: /
+Disallow: /api/
+
+# Explicit welcome for major Search Engines
+User-agent: Googlebot
+Allow: /
+
+User-agent: Bingbot
+Allow: /
+
+# Explicit welcome for AI Search & Answer Engines (GEO)
+User-agent: GPTBot
+Allow: /
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: anthropic-ai
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: Applebot-Extended
+Allow: /
+
+Sitemap: https://www.invoiceproin.com/sitemap.xml
+# AI Knowledge File: https://www.invoiceproin.com/llms.txt

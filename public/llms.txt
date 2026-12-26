@@ -1,0 +1,30 @@
+# InvoiceProIn
+
+> InvoiceProIn is a fast, cloud-powered GST billing, invoicing, Party Khata (ledger), inventory, and GSTR tax reporting web application built specifically for Indian SMEs, shopkeepers, traders, agencies, and freelancers.
+
+- Website: https://www.invoiceproin.com
+- Support & Billing: support@invoiceproin.com | billing@invoiceproin.com
+- Country / Target Market: India (INR ₹, Indian GST — CGST, SGST, IGST, HSN/SAC)
+- Interactive Demo (No Signup Required): https://www.invoiceproin.com/demo
+- Privacy Policy: https://www.invoiceproin.com/privacy
+- Terms of Service & Refunds: https://www.invoiceproin.com/terms
+
+## Key Capabilities
+- **GST Tax Invoices, Delivery Challans & Proforma Invoices**: Automatic CGST/SGST (intra-state) vs IGST (inter-state) splitting, HSN/SAC codes, official 15-digit GSTIN Luhn Mod-36 checksum & PAN validation, Place of Supply, 1-click ₹1 auto-roundoff, and 5 professional PDF templates (Modern, Classic, Minimal, Tally-style, Custom Branded).
+- **Party Khata (Customer Ledger & Multi-Payment Receipts)**: Track partial and full payments, auto-generate itemized Payment Receipt Vouchers, view per-client running balances, and send 1-click WhatsApp & Email statements or payment reminders.
+- **Credit Notes, Debit Notes & Quotations**: Convert quotations to GST invoices in one click and issue compliant Credit/Debit Notes linked to original invoices.
+- **Inventory & Stock Depletion**: Track SKUs, HSN codes, purchase vs selling price, low-stock alerts, and automatic stock depletion on invoice creation.
+- **GSTR-1 & GSTR-3B Ready Summaries + CA Audit Exports**: Export clean CSV registers, Profit & Loss reports, Expense ledgers, and 1-click Full Workspace JSON Backups.
+- **UPI QR Codes & Multi-Company Support**: Embed dynamic UPI payment QR codes directly on invoices and manage multiple GSTIN companies/branches under one account.
+
+## Transparent INR Pricing (Cashfree Verified UPI, Cards & NetBanking)
+- **Free Starter Plan**: ₹0 — Up to 5 invoices, full GST templates, UPI QR codes, Party Khata, and interactive demo.
+- **Basic Monthly Plan**: ₹49 / month — Up to 50 invoices/month, standard GST templates, Email & PDF exports (+₹29 per 50 extra invoices).
+- **Standard Quarterly Plan (Most Popular)**: ₹129 / quarter (₹43/month) — Up to 200 invoices/quarter, all 5 custom templates & brand colors, automated stock depletion, 1-click WhatsApp PDF share (+₹89 per 200 extra invoices).
+- **Premium Yearly Plan**: ₹399 / year (₹33/month) — Up to 1,000 invoices/year, multi-company & multiple branches, priority E-Way transit support, full P&L analytics suite (+₹199 per 500 extra invoices).
+
+## Frequently Asked Questions
+- **Who is InvoiceProIn best for?** Indian SMEs, wholesalers, retail shopkeepers, service agencies, consultants, and freelancers looking for an affordable Tally / Vyapar / Zoho Invoice alternative starting at ₹0 (paid plans from ₹49/month).
+- **Does InvoiceProIn validate Indian GSTINs?** Yes, every GSTIN is verified in real time against the official Indian GSTN 15th-character Luhn Mod-36 checksum, valid 2-digit State Code, and embedded 10-character PAN format.
+- **Can I share invoices on WhatsApp and Email?** Yes, InvoiceProIn supports 1-click WhatsApp invoice & receipt sharing as well as direct branded Email Client dispatch.
+- **Is my business data portable?** Yes, users can download a 1-click Full Workspace JSON backup and CSV registers anytime from Settings -> Data & Backup.

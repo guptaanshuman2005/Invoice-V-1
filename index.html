@@ -1,42 +1,187 @@
-
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en-IN">
   <head>
     <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>InvoiceProIn — Free GST Billing, Invoicing &amp; Party Khata Software for India</title>
+    <meta name="description" content="Create GST-compliant Tax Invoices, Delivery Challans, Proforma Invoices &amp; Party Khata statements in seconds. Built for Indian SMEs, traders &amp; freelancers with UPI QR codes, GSTIN validation &amp; GSTR-1/3B reports. Free to start; plans from ₹49/month." />
+    <meta name="keywords" content="GST billing software India, free GST invoice generator, Indian invoicing software, party khata app, delivery challan maker, proforma invoice generator, GSTR-1 GSTR-3B software, Tally alternative India, Vyapar alternative, InvoiceProIn" />
+    <meta name="author" content="InvoiceProIn" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+
+    <!-- Canonical & India Geo-SEO -->
+    <link rel="canonical" href="https://www.invoiceproin.com/" />
+    <link rel="alternate" hreflang="en-IN" href="https://www.invoiceproin.com/" />
+    <link rel="alternate" hreflang="x-default" href="https://www.invoiceproin.com/" />
+    <meta name="geo.region" content="IN" />
+    <meta name="geo.placename" content="India" />
+    <meta name="language" content="en-IN" />
+
+    <!-- Open Graph (WhatsApp, LinkedIn, Facebook, Slack) -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="InvoiceProIn" />
+    <meta property="og:locale" content="en_IN" />
+    <meta property="og:url" content="https://www.invoiceproin.com/" />
+    <meta property="og:title" content="InvoiceProIn — GST Billing, Invoicing &amp; Party Khata Software for India" />
+    <meta property="og:description" content="Generate GST Tax Invoices, Delivery Challans, Proforma Invoices &amp; Party Khata ledgers with UPI QR codes and GSTR-1/3B summaries. Free to start — paid plans from ₹49/mo." />
+    <meta property="og:image" content="https://www.invoiceproin.com/og-image.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="InvoiceProIn GST Tax Invoice, Party Khata and UPI QR Billing Software for Indian SMEs" />
+
+    <!-- Twitter / X Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:url" content="https://www.invoiceproin.com/" />
+    <meta name="twitter:title" content="InvoiceProIn — GST Billing &amp; Party Khata Software for India" />
+    <meta name="twitter:description" content="Fast GST Tax Invoices, Delivery Challans, Party Khata &amp; GSTR reports built for Indian businesses. Free to start, plans from ₹49/mo." />
+    <meta name="twitter:image" content="https://www.invoiceproin.com/og-image.png" />
+
+    <!-- Favicons & PWA -->
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
     <link rel="icon" type="image/png" sizes="512x512" href="/icons/icon-512.png" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#4f46e5" />
     <meta name="color-scheme" content="light dark" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="InvoiceProIn" />
-    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>InvoiceProIn - Free Professional GST Invoice Generator & Billing Software</title>
-    <meta name="description" content="Create professional GST compliant invoices instantly with InvoiceProIn. Modern, fast billing software designed for SMEs, freelancers, and businesses in India. Generate high-quality PDFs with custom branding, logo position, and payment QR codes." />
-    <meta name="keywords" content="InvoiceProIn, GST invoice, billing software, free invoice generator, tally prime invoice, professional invoicing app, pdf billing creator, invoiceproin" />
-    <meta name="robots" content="index, follow" />
-    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
-    <meta http-equiv="Pragma" content="no-cache" />
-    <meta http-equiv="Expires" content="0" />
-    <!-- Add Fonts -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Outfit:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
-  <script type="importmap">
-{
-  "imports": {
-    "react-dom/": "https://aistudiocdn.com/react-dom@^19.2.0/",
-    "react/": "https://aistudiocdn.com/react@^19.2.0/",
-    "react": "https://aistudiocdn.com/react@^19.2.0",
-    "@google/genai": "https://aistudiocdn.com/@google/genai@^1.31.0"
-  }
-}
-</script>
-<link rel="stylesheet" href="/index.css">
+
+    <!-- Structured Data (JSON-LD) for Google Rich Results & AI Search Engines (GEO) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "@id": "https://www.invoiceproin.com/#organization",
+            "name": "InvoiceProIn",
+            "url": "https://www.invoiceproin.com/",
+            "logo": "https://www.invoiceproin.com/icons/icon-512.png",
+            "email": "support@invoiceproin.com",
+            "contactPoint": {
+              "@type": "ContactPoint",
+              "contactType": "customer support",
+              "email": "support@invoiceproin.com",
+              "areaServed": "IN",
+              "availableLanguage": ["en", "hi"]
+            }
+          },
+          {
+            "@type": "SoftwareApplication",
+            "@id": "https://www.invoiceproin.com/#software",
+            "name": "InvoiceProIn",
+            "applicationCategory": "BusinessApplication",
+            "applicationSubCategory": "GST Billing & Accounting Software",
+            "operatingSystem": "Web, Windows, macOS, Android, iOS",
+            "url": "https://www.invoiceproin.com/",
+            "image": "https://www.invoiceproin.com/og-image.png",
+            "description": "Cloud GST billing, invoicing, Party Khata ledger, inventory tracking, and GSTR-1/GSTR-3B reporting software built for Indian SMEs, traders, and freelancers.",
+            "inLanguage": "en-IN",
+            "areaServed": {
+              "@type": "Country",
+              "name": "India"
+            },
+            "featureList": [
+              "GST Tax Invoices with automatic CGST, SGST, and IGST calculation",
+              "Delivery Challans, Proforma Invoices, Quotations, Credit Notes and Debit Notes",
+              "Official 15-digit Indian GSTIN Mod-36 checksum and PAN validation",
+              "Party Khata customer ledger with partial payment receipts and WhatsApp sharing",
+              "Dynamic UPI QR code payment links on PDF invoices",
+              "Inventory stock tracking and automatic stock depletion",
+              "GSTR-1 and GSTR-3B ready summaries and 1-click Workspace JSON backup"
+            ],
+            "offers": [
+              {
+                "@type": "Offer",
+                "name": "Free Starter",
+                "price": "0",
+                "priceCurrency": "INR",
+                "availability": "https://schema.org/InStock"
+              },
+              {
+                "@type": "Offer",
+                "name": "Basic Monthly",
+                "price": "49",
+                "priceCurrency": "INR",
+                "availability": "https://schema.org/InStock"
+              },
+              {
+                "@type": "Offer",
+                "name": "Standard Quarterly",
+                "price": "129",
+                "priceCurrency": "INR",
+                "availability": "https://schema.org/InStock"
+              },
+              {
+                "@type": "Offer",
+                "name": "Premium Yearly",
+                "price": "399",
+                "priceCurrency": "INR",
+                "availability": "https://schema.org/InStock"
+              }
+            ],
+            "publisher": {
+              "@id": "https://www.invoiceproin.com/#organization"
+            }
+          },
+          {
+            "@type": "FAQPage",
+            "@id": "https://www.invoiceproin.com/#faq",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "Is InvoiceProIn free to start for Indian small businesses?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. InvoiceProIn includes a Free Starter tier with up to 5 invoices, full GST templates, Party Khata, UPI QR codes, and a no-signup Interactive Demo. Paid plans start at ₹49/month (₹129/quarter or ₹399/year)."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Does InvoiceProIn support CGST, SGST, IGST, Delivery Challans, and Proforma Invoices?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. InvoiceProIn automatically splits CGST and SGST for intra-state sales and IGST for inter-state sales based on Place of Supply, supports HSN/SAC codes, 1-click ₹1 auto-roundoff, Delivery Challans, Proforma Invoices, Quotations, Credit Notes, and Debit Notes."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "How does InvoiceProIn verify Indian GSTIN numbers?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "InvoiceProIn validates every 15-character GSTIN in real time using the official Indian GSTN Luhn Mod-36 checksum algorithm, 2-digit State Code check, and embedded 10-character PAN verification."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Can I track customer balances (Party Khata) and send payment receipts on WhatsApp or Email?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Every client has a complete Party Khata statement showing billed, paid, and balance due amounts, itemized payment receipt vouchers, 1-click WhatsApp sharing, and direct branded email delivery."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Can I export GSTR-1/GSTR-3B summaries and back up my entire workspace data?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. You can export GSTR-1/GSTR-3B summaries, CSV registers for your CA, and download a 1-click Full Workspace JSON backup anytime from Settings."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
+
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Outfit:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="/index.css" />
     <script src="https://static.zohocdn.com/catalyst/sdk/js/4.6.1/catalystWebSDK.js"></script>
     <script src="/__catalyst/sdk/init.js"></script>
     <script src="https://sdk.cashfree.com/js/v3/cashfree.js"></script>

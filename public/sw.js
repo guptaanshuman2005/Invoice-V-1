@@ -1,5 +1,5 @@
 // InvoiceProIn Service Worker - Auto-purging Network-First Strategy
-const CACHE_NAME = 'invoiceproin-cache-v1';
+const CACHE_NAME = 'invoiceproin-cache-v2';
 
 // Install: immediately activate without waiting
 self.addEventListener('install', (event) => {
@@ -30,10 +30,14 @@ self.addEventListener('fetch', (event) => {
   // Skip non-GET requests or external API calls
   if (req.method !== 'GET') return;
   if (
-    url.origin.includes('catalystserverless.in') || 
-    url.origin.includes('zohocdn.com') || 
-    url.origin.includes('zohomcp.in') || 
-    url.origin.includes('supabase.co')
+    url.origin.includes('catalystserverless.in') ||
+    url.origin.includes('zohocdn.com') ||
+    url.origin.includes('zohomcp.in') ||
+    url.origin.includes('supabase.co') ||
+    url.origin.includes('googletagmanager.com') ||
+    url.origin.includes('google-analytics.com') ||
+    url.origin.includes('clarity.ms') ||
+    url.origin.includes('cashfree.com')
   ) {
     return;
   }

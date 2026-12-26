@@ -20,7 +20,9 @@ import PaymentThankYouModal, { type PaymentConfirmationDetails } from './compone
 import { sendPaymentReceiptEmail } from './utils/emailService';
 import PrivacyPolicy from './components/PrivacyPolicy';
 import TermsOfService from './components/TermsOfService';
+import NotFound from './components/NotFound';
 import FeedbackModal from './components/FeedbackModal';
+import { applyPageSeo } from './utils/seo';
 import { useLocalStorage } from './hooks/useLocalStorage';
 import { useCatalystCompanies } from './hooks/useCatalystCompanies';
 import type { Company, Client, Item, Invoice, Transporter, User, CompanyDetails, BankAccount, RecurringInvoice, RecurringFrequency, DraftInvoice, InvoiceItem, StockHistoryEntry, Quotation, Expense, InvoicePayment } from './types';
@@ -71,8 +73,24 @@ const emptyDraftInvoice: DraftInvoice = {
     type: 'invoice'
 };
 
+const resolveInitialPathRoute = (): { view: string | null; authMode: 'login' | 'signup' | null; isNotFound: boolean } => {
+  if (typeof window === 'undefined') return { view: null, authMode: null, isNotFound: false };
+  const raw = window.location.pathname.replace(/\/+$/, '') || '/';
+  const p = raw.toLowerCase();
+  if (p === '/' || p === '/index.html') return { view: null, authMode: null, isNotFound: false };
+  if (p === '/demo') return { view: 'Demo', authMode: null, isNotFound: false };
+  if (p === '/privacy' || p === '/privacy-policy') return { view: 'PrivacyPolicy', authMode: null, isNotFound: false };
+  if (p === '/terms' || p === '/terms-of-service') return { view: 'TermsOfService', authMode: null, isNotFound: false };
+  if (p === '/login' || p === '/signin') return { view: null, authMode: 'login', isNotFound: false };
+  if (p === '/signup' || p === '/register') return { view: null, authMode: 'signup', isNotFound: false };
+  return { view: null, authMode: null, isNotFound: true };
+};
+
 const App: React.FC = () => {
+  const initialRoute = useMemo(() => resolveInitialPathRoute(), []);
+  const [isNotFoundRoute, setIsNotFoundRoute] = useState<boolean>(initialRoute.isNotFound);
   const [activeView, setActiveView] = useState(() => {
+    if (initialRoute.view) return initialRoute.view;
     return sessionStorage.getItem('activeView') || 'Dashboard';
   });
   const [invoiceFilter, setInvoiceFilter] = useState<string>('');
@@ -106,8 +124,8 @@ const App: React.FC = () => {
   
   // Profile & Auth Modal State
   const [isProfileOpen, setIsProfileOpen] = useState(false);
-  const [showAuth, setShowAuth] = useState(false);
-  const [authInitialView, setAuthInitialView] = useState<'login' | 'signup'>('login');
+  const [showAuth, setShowAuth] = useState(Boolean(initialRoute.authMode));
+  const [authInitialView, setAuthInitialView] = useState<'login' | 'signup'>(initialRoute.authMode || 'login');
 
   // Lifted State for New Invoice Draft
   const [draftInvoice, setDraftInvoice] = useState<DraftInvoice>(emptyDraftInvoice);
@@ -258,8 +276,46 @@ const App: React.FC = () => {
   };
 
   useEffect(() => {
-    trackPageView(activeView);
-  }, [activeView]);
+    const handlePopState = () => {
+      const next = resolveInitialPathRoute();
+      setIsNotFoundRoute(next.isNotFound);
+      if (next.view) {
+        setActiveView(next.view);
+        setShowAuth(false);
+      } else if (next.authMode) {
+        setAuthInitialView(next.authMode);
+        setShowAuth(true);
+      } else if (!next.isNotFound) {
+        setShowAuth(false);
+        setActiveView((prev) => (['PrivacyPolicy', 'TermsOfService', 'Demo'].includes(prev) ? 'Dashboard' : prev));
+      }
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
+
+  const navigatePublicPath = (path: string) => {
+    try {
+      if (window.location.pathname !== path) {
+        window.history.pushState({}, '', path);
+      }
+    } catch {}
+    setIsNotFoundRoute(false);
+  };
+
+  useEffect(() => {
+    const seoKey = isNotFoundRoute
+      ? 'NotFound'
+      : !currentUser && !isDemoMode
+      ? activeView === 'PrivacyPolicy' || activeView === 'TermsOfService' || activeView === 'Demo'
+        ? activeView
+        : showAuth
+        ? 'Auth'
+        : 'Landing'
+      : activeView;
+    applyPageSeo(seoKey);
+    trackPageView(seoKey);
+  }, [activeView, isNotFoundRoute, showAuth, currentUser, isDemoMode]);
 
   // Replay-protected subscription activation helper
   const activatePaidSubscription = (planId: 'basic' | 'standard' | 'premium', orderId: string) => {
@@ -1160,28 +1216,64 @@ const App: React.FC = () => {
     return <div className="w-full h-screen bg-slate-100 dark:bg-secondary-dark flex items-center justify-center"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-accent"></div></div>;
   }
 
+  if (isNotFoundRoute) {
+    return (
+      <NotFound
+        onGoHome={() => {
+          navigatePublicPath('/');
+          setShowAuth(false);
+          handleSetActiveView('Dashboard');
+        }}
+        onExploreDemo={() => {
+          navigatePublicPath('/demo');
+          setShowAuth(false);
+          handleSetActiveView('Demo');
+        }}
+      />
+    );
+  }
+
   if (!effectiveUser) {
     if (activeView === 'PrivacyPolicy') {
-      return <PrivacyPolicy onBack={() => handleSetActiveView('Dashboard')} />;
+      return (
+        <PrivacyPolicy
+          onBack={() => {
+            navigatePublicPath('/');
+            handleSetActiveView('Dashboard');
+          }}
+        />
+      );
     }
     if (activeView === 'TermsOfService') {
-      return <TermsOfService onBack={() => handleSetActiveView('Dashboard')} />;
+      return (
+        <TermsOfService
+          onBack={() => {
+            navigatePublicPath('/');
+            handleSetActiveView('Dashboard');
+          }}
+        />
+      );
     }
     if (activeView === 'Demo') {
       return <DemoPage 
         onLaunchSandbox={() => {
+          navigatePublicPath('/');
           setIsDemoMode(true);
           handleSetActiveView('Dashboard');
         }}
-        onBackToLanding={() => handleSetActiveView('Dashboard')}
+        onBackToLanding={() => {
+          navigatePublicPath('/');
+          handleSetActiveView('Dashboard');
+        }}
         onGetStarted={() => {
+          navigatePublicPath('/');
           setAuthInitialView('signup');
           setShowAuth(true);
         }}
       />;
     }
     if (showAuth) {
-      return <Auth initialView={authInitialView} onBack={() => setShowAuth(false)} />;
+      return <Auth initialView={authInitialView} onBack={() => { navigatePublicPath('/'); setShowAuth(false); }} />;
     }
     return <Landing 
       onGetStarted={() => {
@@ -1192,13 +1284,23 @@ const App: React.FC = () => {
         setAuthInitialView('login');
         setShowAuth(true);
       }}
-      onExploreDemo={() => handleSetActiveView('Demo')}
+      onExploreDemo={() => {
+        navigatePublicPath('/demo');
+        handleSetActiveView('Demo');
+      }}
       onLaunchSandbox={() => {
+        navigatePublicPath('/');
         setIsDemoMode(true);
         handleSetActiveView('Dashboard');
       }}
-      onNavigateToPrivacy={() => handleSetActiveView('PrivacyPolicy')}
-      onNavigateToTerms={() => handleSetActiveView('TermsOfService')}
+      onNavigateToPrivacy={() => {
+        navigatePublicPath('/privacy');
+        handleSetActiveView('PrivacyPolicy');
+      }}
+      onNavigateToTerms={() => {
+        navigatePublicPath('/terms');
+        handleSetActiveView('TermsOfService');
+      }}
     />;
   }
 

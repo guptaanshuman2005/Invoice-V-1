@@ -367,8 +367,61 @@ const Landing: React.FC<LandingProps> = ({
         </div>
       </section>
 
+      {/* India GST Billing FAQ Section (Matches FAQPage JSON-LD for Google Rich Results & AI Search) */}
+      <section id="faq" aria-labelledby="faq-heading" className="max-w-4xl mx-auto px-6 py-20 border-t border-zinc-200/80 dark:border-zinc-800/80 relative z-10">
+        <div className="text-center mb-12">
+          <p className="text-xs font-semibold uppercase tracking-widest text-indigo-600 dark:text-indigo-400 mb-2">
+            Frequently Asked Questions
+          </p>
+          <h2 id="faq-heading" className="text-3xl font-semibold tracking-tight text-zinc-900 dark:text-white">
+            Built for Indian GST compliance
+          </h2>
+          <p className="text-zinc-600 dark:text-zinc-400 text-sm mt-2">
+            Everything traders, SMEs, and freelancers ask before switching to InvoiceProIn.
+          </p>
+        </div>
+
+        <div className="space-y-3">
+          {[
+            {
+              q: 'Is InvoiceProIn free to start for Indian small businesses?',
+              a: 'Yes. Start free with up to 5 invoices, full GST templates, UPI QR codes, Party Khata, and a no-signup Interactive Demo. Paid plans start at ₹49/month (₹129/quarter or ₹399/year).',
+            },
+            {
+              q: 'Does InvoiceProIn support CGST, SGST, IGST, Delivery Challans, and Proforma Invoices?',
+              a: 'Yes. Intra-state CGST/SGST and inter-state IGST are split automatically using Place of Supply, alongside HSN/SAC codes, 1-click ₹1 auto-roundoff, Delivery Challans, Proforma Invoices, Quotations, Credit Notes, and Debit Notes.',
+            },
+            {
+              q: 'How does InvoiceProIn verify Indian GSTIN numbers?',
+              a: 'Every 15-character GSTIN is verified in real time against the official Indian GSTN Luhn Mod-36 checksum, valid 2-digit State Code, and embedded 10-character PAN structure.',
+            },
+            {
+              q: 'Can I track customer balances (Party Khata) and share receipts on WhatsApp or Email?',
+              a: 'Yes. Each client includes a live Party Khata statement showing billed, paid, and balance due amounts, itemized payment receipt vouchers, 1-click WhatsApp sharing, and direct branded Email Client delivery.',
+            },
+            {
+              q: 'Can I export GSTR-1/GSTR-3B summaries and back up all my workspace data?',
+              a: 'Yes. Export GSTR-1/GSTR-3B summaries and CA-ready CSV registers anytime, or download a 1-click Full Workspace JSON backup directly from Settings → Data & Backup.',
+            },
+          ].map((item) => (
+            <details
+              key={item.q}
+              className="group rounded-2xl border border-zinc-200/80 dark:border-zinc-800/80 bg-white/70 dark:bg-zinc-900/40 px-5 py-4 transition-colors open:border-indigo-500/40"
+            >
+              <summary className="cursor-pointer list-none flex items-center justify-between gap-4 text-sm font-semibold text-zinc-900 dark:text-white select-none">
+                <span>{item.q}</span>
+                <span className="text-indigo-500 text-lg leading-none transition-transform duration-200 group-open:rotate-45" aria-hidden="true">+</span>
+              </summary>
+              <p className="mt-3 text-xs sm:text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                {item.a}
+              </p>
+            </details>
+          ))}
+        </div>
+      </section>
+
       {/* Footer */}
-      <footer className="border-t border-zinc-200/80 dark:border-zinc-800/80 bg-white dark:bg-[#0B0C0E] py-10 relative z-10">
+      <footer className="border-t border-zinc-200/80 dark:border-zinc-800/80 bg-white dark:bg-[#0B0C0E] pt-10 pb-24 md:pb-10 relative z-10">
         <div className="max-w-6xl mx-auto px-6 flex flex-col md:flex-row items-center justify-between gap-6">
           <div className="flex items-center gap-2.5">
             <img 
@@ -402,6 +455,23 @@ const Landing: React.FC<LandingProps> = ({
           </p>
         </div>
       </footer>
+
+      {/* Sticky Mobile Conversion CTA */}
+      <div className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-[#0B0C0E]/95 backdrop-blur-md border-t border-zinc-200/80 dark:border-zinc-800/80 px-4 py-3 flex items-center gap-2.5 shadow-[0_-4px_20px_rgba(0,0,0,0.12)]">
+        <Button
+          variant="secondary"
+          onClick={onExploreDemo || onLaunchSandbox}
+          className="flex-1 !py-2.5 text-xs justify-center"
+        >
+          Live Demo
+        </Button>
+        <Button
+          onClick={onGetStarted}
+          className="flex-1 !py-2.5 text-xs justify-center font-semibold"
+        >
+          Start Free →
+        </Button>
+      </div>
     </div>
   );
 };
