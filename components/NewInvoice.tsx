@@ -9,8 +9,7 @@ import { INDIAN_STATES } from '../constants';
 import { InvoiceView } from './Invoices';
 import { MessageCircle, ArrowLeft, Trash2, Check, Info, Eye, UserPlus, Plus, CreditCard, CheckCircle2 } from 'lucide-react';
 import { Dropdown } from './common/Dropdown';
-import { InvoicePDF } from './InvoicePDF';
-import { PDFViewer } from '@react-pdf/renderer';
+import { LazyInvoicePDFViewer } from './common/LazyPDF';
 import { numberToWords } from './Invoices';
 import { toast } from 'sonner';
 
@@ -532,9 +531,11 @@ const NewInvoice: React.FC<NewInvoiceProps> = ({
         // If Web Share API is supported, try to share the PDF file
         if (navigator.share && navigator.canShare) {
             try {
-                const { pdf } = await import('@react-pdf/renderer');
-                // Dynamically import numberToWords from Invoices.tsx
-                const { numberToWords } = await import('./Invoices');
+                const [{ pdf }, { InvoicePDF }, { numberToWords }] = await Promise.all([
+                    import('@react-pdf/renderer'),
+                    import('./InvoicePDF'),
+                    import('./Invoices'),
+                ]);
                 const blob = await pdf(<InvoicePDF invoice={savedInvoice} company={company} documentTitle={type} numberToWords={numberToWords} />).toBlob();
                 const file = new File([blob], `${type}-${num}.pdf`, { type: 'application/pdf' });
                 
@@ -1489,8 +1490,8 @@ const NewInvoice: React.FC<NewInvoiceProps> = ({
              <Modal isOpen={showLivePreview} onClose={() => setShowLivePreview(false)} title="Live PDF Preview" size="xl">
                  <div className="h-[600px] p-4 bg-slate-100 dark:bg-slate-900 flex flex-col gap-4">
                      <div className="flex-grow w-full h-full overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800">
-                         <PDFViewer width="100%" height="100%" style={{ border: 'none' }} showToolbar={true}>
-                             <InvoicePDF 
+                         {showLivePreview && (
+                             <LazyInvoicePDFViewer
                                  invoice={{
                                      id: 'draft',
                                      invoiceNumber: draftInvoice.invoiceNumber,
@@ -1526,12 +1527,13 @@ const NewInvoice: React.FC<NewInvoiceProps> = ({
                                      shippingCity: draftInvoice.isShippingSameAsBilling ? undefined : draftInvoice.shippingDetails.city,
                                      shippingState: draftInvoice.isShippingSameAsBilling ? undefined : draftInvoice.shippingDetails.state,
                                      shippingZip: draftInvoice.isShippingSameAsBilling ? undefined : draftInvoice.shippingDetails.zip
-                                 }} 
-                                 company={company} 
-                                 documentTitle={docTypeLabel} 
-                                 numberToWords={numberToWords} 
+                                 }}
+                                 company={company}
+                                 documentTitle={docTypeLabel}
+                                 numberToWords={numberToWords}
+                                 showToolbar={true}
                              />
-                         </PDFViewer>
+                         )}
                      </div>
                      <div className="flex justify-end gap-3 shrink-0">
                          <Button onClick={() => setShowLivePreview(false)}>Close Preview</Button>

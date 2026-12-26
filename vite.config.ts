@@ -117,6 +117,10 @@ export default defineConfig(({ mode }) => {
       },
       build: {
         chunkSizeWarningLimit: 1200,
+        modulePreload: {
+          resolveDependencies: (_filename, deps) =>
+            deps.filter((dep) => !dep.includes('vendor-pdf') && !dep.includes('InvoicePDF')),
+        },
         rollupOptions: {
           output: {
             manualChunks(id) {

@@ -14,12 +14,29 @@ const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose, userId }
   const [type, setType] = useState('bug');
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
+  const [honeypot, setHoneypot] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
   const [error, setError] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // Silent bot trap: real users never see or fill this hidden field
+    if (honeypot.trim()) {
+      setSuccess(true);
+      setTimeout(() => { setSuccess(false); onClose(); }, 1000);
+      return;
+    }
+
+    // 30-second client cooldown to prevent accidental double-submit / spam
+    try {
+      const lastSent = Number(sessionStorage.getItem('invoicepro_last_feedback_ts') || '0');
+      if (Date.now() - lastSent < 30_000) {
+        setError('Please wait a few seconds before submitting another feedback message.');
+        return;
+      }
+    } catch {}
+
     if (!subject.trim() || !message.trim()) {
       setError('Please fill in all fields.');
       return;
@@ -42,6 +59,7 @@ const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose, userId }
       }
 
       trackEvent('submit_feedback', { type, userId });
+      try { sessionStorage.setItem('invoicepro_last_feedback_ts', String(Date.now())); } catch {}
 
       setSuccess(true);
       setTimeout(() => {
@@ -73,6 +91,17 @@ const FeedbackModal: React.FC<FeedbackModalProps> = ({ isOpen, onClose, userId }
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
+            {/* Invisible honeypot trap for automated spam bots */}
+            <input
+              type="text"
+              name="website_url"
+              value={honeypot}
+              onChange={(e) => setHoneypot(e.target.value)}
+              tabIndex={-1}
+              autoComplete="off"
+              aria-hidden="true"
+              className="sr-only"
+            />
             <div>
               <label className="block text-xs font-semibold uppercase text-slate-500 mb-2">Feedback Type</label>
               <select

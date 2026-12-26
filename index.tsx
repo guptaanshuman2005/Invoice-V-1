@@ -6,6 +6,9 @@ import { Toaster } from 'sonner';
 import { Analytics } from '@vercel/analytics/react';
 import App from './App';
 import './index.css';
+import { initAnalytics } from './utils/analytics';
+
+initAnalytics();
 
 const queryClient = new QueryClient({
   defaultOptions: {

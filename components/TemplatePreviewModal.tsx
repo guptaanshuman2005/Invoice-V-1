@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
-import { PDFViewer } from '@react-pdf/renderer';
-import { InvoicePDF } from './InvoicePDF';
+import { LazyInvoicePDFViewer } from './common/LazyPDF';
 import Modal from './common/Modal';
 import type { CompanyDetails, Invoice, Company } from '../types';
 import Button from './common/Button';
@@ -142,13 +141,15 @@ const TemplatePreviewModal: React.FC<TemplatePreviewModalProps> = ({
         <div className="bg-slate-100 dark:bg-slate-900 h-[600px] w-full relative flex flex-col">
             {!isCustom ? (
                 <div className="flex-grow w-full h-full p-4 overflow-hidden">
-                    <PDFViewer width="100%" height="100%" style={{ border: 'none', borderRadius: '16px' }} showToolbar={false}>
-                        <InvoicePDF 
-                            invoice={mockInvoice} 
-                            company={previewCompany} 
-                            numberToWords={numberToWordsMock} 
+                    {isOpen && (
+                        <LazyInvoicePDFViewer
+                            invoice={mockInvoice}
+                            company={previewCompany}
+                            numberToWords={numberToWordsMock}
+                            showToolbar={false}
+                            borderRadius="16px"
                         />
-                    </PDFViewer>
+                    )}
                 </div>
             ) : (
                 <div className="flex-1 w-full h-full flex overflow-hidden bg-white dark:bg-slate-950">

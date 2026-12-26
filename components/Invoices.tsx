@@ -1,13 +1,12 @@
 
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { PDFDownloadLink, PDFViewer } from '@react-pdf/renderer';
+import { LazyPDFDownloadButton } from './common/LazyPDF';
 import type { Invoice, Company, BankAccount, RecurringInvoice, RecurringFrequency, InvoiceItem, InvoicePayment } from '../types';
 import Button from './common/Button';
 import Input from './common/Input';
 import Modal from './common/Modal';
 import { arrayToCSV, downloadCSV, generateGSTR1CSV, generateGSTR3BCSV } from '../utils/csvExport';
 import { MessageCircle, FileText, Download, Trash2, CheckCircle, Clock, AlertCircle, Filter, ChevronDown, Share2, Printer, MoreVertical, Repeat, Calendar, Play, Pause, Edit, Plus, CreditCard, Receipt } from 'lucide-react';
-import { InvoicePDF } from './InvoicePDF';
 import { Dropdown } from './common/Dropdown';
 import { sendInvoiceViaWhatsApp, sendPaymentReminderViaWhatsApp } from '../utils/whatsapp';
 import { sendInvoiceEmail } from '../utils/emailService';
@@ -1092,7 +1091,10 @@ export const InvoiceView: React.FC<{
       // If Web Share API is supported, try to share the PDF file
       if (navigator.share && navigator.canShare) {
           try {
-              const { pdf } = await import('@react-pdf/renderer');
+              const [{ pdf }, { InvoicePDF }] = await Promise.all([
+                  import('@react-pdf/renderer'),
+                  import('./InvoicePDF'),
+              ]);
               const blob = await pdf(<InvoicePDF invoice={invoice} company={company} documentTitle={resolvedTitle} numberToWords={numberToWords} />).toBlob();
               const file = new File([blob], `${resolvedTitle}-${num}.pdf`, { type: 'application/pdf' });
               
@@ -1332,16 +1334,13 @@ export const InvoiceView: React.FC<{
             </button>
             <button onClick={handleShareWhatsApp} className="px-4 py-2 text-sm font-semibold rounded-xl shadow-sm focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-green-500 bg-green-500 text-white hover:bg-green-600 flex items-center gap-2 transition-all active:scale-95"><WhatsAppIcon /> WhatsApp</button>
             
-            <PDFDownloadLink 
-                document={<InvoicePDF invoice={invoice} company={company} documentTitle={documentTitle} numberToWords={numberToWords} />} 
+            <LazyPDFDownloadButton
+                invoice={invoice}
+                company={company}
+                documentTitle={documentTitle}
                 fileName={`${documentTitle}-${num}.pdf`}
-            >
-                {({ loading }) => (
-                    <Button disabled={loading}>
-                        {loading ? 'Preparing...' : 'Download PDF'}
-                    </Button>
-                )}
-            </PDFDownloadLink>
+                numberToWords={numberToWords}
+            />
         </div>
       </div>
     </>
