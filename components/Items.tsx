@@ -68,8 +68,8 @@ const ItemForm: React.FC<{
             <Input label="Item Name" name="name" value={item.name} onChange={handleChange} required error={errors.name} />
             <Input label="HSN/SAC Code" name="hsn" value={item.hsn} onChange={handleChange} />
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <Input label={`Price (₹)`} name="price" type="number" min="0" value={item.price === 0 ? '' : item.price} onChange={handleChange} required error={errors.price}/>
-                <Input label="GST Rate (%)" name="gstRate" type="number" min="0" value={item.gstRate === 0 ? '' : item.gstRate} onChange={handleChange} required error={errors.gstRate}/>
+                <Input label={`Price (₹)`} name="price" type="number" inputMode="decimal" min="0" step="any" placeholder="0.00" value={item.price === 0 ? '' : item.price} onFocus={e => e.currentTarget.select()} onChange={handleChange} required error={errors.price}/>
+                <Input label="GST Rate (%)" name="gstRate" type="number" inputMode="decimal" min="0" max="100" step="any" placeholder="0" value={item.gstRate === 0 ? '' : item.gstRate} onFocus={e => e.currentTarget.select()} onChange={handleChange} required error={errors.gstRate}/>
             </div>
              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
@@ -94,7 +94,7 @@ const ItemForm: React.FC<{
                         </p>
                     )}
                 </div>
-                 <Input label="Initial Stock Quantity" name="quantityInStock" type="number" min="0" value={item.quantityInStock === 0 ? '' : item.quantityInStock} onChange={handleChange} required error={errors.quantityInStock as string}/>
+                 <Input label="Initial Stock Quantity" name="quantityInStock" type="number" inputMode="numeric" min="0" placeholder="0" value={item.quantityInStock === 0 ? '' : item.quantityInStock} onFocus={e => e.currentTarget.select()} onChange={handleChange} required error={errors.quantityInStock as string}/>
             </div>
         </div>
     );

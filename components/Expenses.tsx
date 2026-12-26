@@ -237,12 +237,14 @@ const Expenses: React.FC<ExpensesProps> = ({ company, onAddExpense, onDeleteExpe
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">Amount (₹) *</label>
               <input
                 type="number"
+                inputMode="decimal"
                 required
                 min="1"
-                step="0.01"
+                step="any"
                 placeholder="e.g. 15000"
                 value={formData.amount || ''}
-                onChange={(e) => setFormData(prev => ({ ...prev, amount: parseFloat(e.target.value) || 0 }))}
+                onFocus={(e) => e.currentTarget.select()}
+                onChange={(e) => setFormData(prev => ({ ...prev, amount: e.target.value === '' ? 0 : (parseFloat(e.target.value) || 0) }))}
                 className="w-full bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-white px-3.5 py-2.5 rounded-xl text-xs font-medium focus:outline-none focus:ring-2 focus:ring-accent border border-slate-200 dark:border-slate-700/80 shadow-sm"
               />
             </div>

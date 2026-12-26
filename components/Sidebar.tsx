@@ -58,7 +58,7 @@ const Sidebar: React.FC<SidebarProps> = ({
       )}
       
       <aside className={`
-        fixed inset-y-0 left-0 z-50 glass-panel flex flex-col border-r border-slate-200/50 dark:border-slate-800/50 transition-all duration-500 cubic-bezier(0.4, 0, 0.2, 1) md:relative md:translate-x-0 shadow-2xl md:shadow-none bg-slate-50/90 dark:bg-secondary-dark/95 backdrop-blur-lg
+        fixed inset-y-0 left-0 z-50 glass-panel flex flex-col border-r border-slate-200/50 dark:border-slate-800/50 transition-[width,transform] duration-300 ease-out md:relative md:translate-x-0 shadow-2xl md:shadow-none bg-slate-50/90 dark:bg-secondary-dark/95 backdrop-blur-lg shrink-0
         ${isOpen ? 'translate-x-0' : '-translate-x-full'}
         ${isCollapsed ? 'w-20' : 'w-72'}
       `}>
@@ -84,11 +84,28 @@ const Sidebar: React.FC<SidebarProps> = ({
 
         {/* Collapse Toggle (Desktop) */}
         <button 
+            type="button"
             onClick={onToggleCollapse}
-            className="hidden md:flex absolute -right-3 top-7 w-6 h-6 bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-full items-center justify-center text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors shadow-xs z-50"
+            title={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            className="hidden md:flex absolute -right-3 top-7 w-6 h-6 bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 rounded-full items-center justify-center text-zinc-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:border-indigo-300 dark:hover:border-indigo-700 active:scale-95 transition-all shadow-xs z-50 cursor-pointer"
         >
-            <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${isCollapsed ? '-rotate-90' : 'rotate-90'}`} />
+            <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-300 ${isCollapsed ? '-rotate-90' : 'rotate-90'}`} />
         </button>
+
+        {/* Compact Company Avatar when Collapsed */}
+        {activeCompany && isCollapsed && (
+          <div className="px-3 mb-3 flex justify-center">
+            <button
+              type="button"
+              onClick={onToggleCollapse}
+              title={`${activeCompany.details.name} — Click to expand`}
+              className="w-10 h-10 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white flex items-center justify-center text-xs font-bold shadow-xs transition-all active:scale-95 cursor-pointer"
+            >
+              {activeCompany.details.name.substring(0, 2).toUpperCase()}
+            </button>
+          </div>
+        )}
 
         {/* Company Quick Switcher Widget */}
         {activeCompany && !isCollapsed && (

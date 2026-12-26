@@ -651,9 +651,21 @@ const Dashboard: React.FC<DashboardProps> = ({ invoices, items, company, setActi
     return (
         <div className="space-y-6 animate-fade-in pb-10 relative">
             {/* Header */}
-            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 glass-panel p-6 sm:p-7 rounded-2xl border border-zinc-200 dark:border-zinc-800 relative overflow-hidden">
+            <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 glass-panel p-6 sm:p-7 rounded-2xl border border-zinc-200/80 dark:border-zinc-800/80 relative overflow-hidden">
+                <div className="absolute -right-12 -top-12 w-48 h-48 rounded-full bg-indigo-500/5 dark:bg-indigo-400/5 blur-2xl pointer-events-none" />
                 <div className="relative z-10">
-                    <p className="text-xs font-medium text-zinc-400 dark:text-zinc-500 uppercase tracking-wider mb-1">{getGreeting()}</p>
+                    <div className="flex items-center gap-2 flex-wrap mb-1.5">
+                        <p className="text-xs font-semibold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider">{getGreeting()}</p>
+                        <span className="text-zinc-300 dark:text-zinc-700">•</span>
+                        <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400">
+                            {new Date().toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}
+                        </span>
+                        {company.details.gstin && (
+                            <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/40 text-indigo-600 dark:text-indigo-400 border border-indigo-200/60 dark:border-indigo-800/50">
+                                GSTIN: {company.details.gstin}
+                            </span>
+                        )}
+                    </div>
                     <h1 className="text-2xl sm:text-3xl font-bold text-zinc-900 dark:text-white tracking-tight">
                         {company.details.name}
                     </h1>
@@ -662,14 +674,20 @@ const Dashboard: React.FC<DashboardProps> = ({ invoices, items, company, setActi
                     {setActiveView && (
                         <>
                             <button
+                                onClick={() => setIsQuickPaySelectorOpen(true)}
+                                className="bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 px-3.5 py-2 rounded-xl font-semibold text-sm transition-all active:scale-[0.98] flex items-center gap-2 border border-emerald-200/80 dark:border-emerald-800/60 shadow-xs cursor-pointer"
+                            >
+                                <CreditCard className="w-4 h-4" /> Record Payment
+                            </button>
+                            <button
                                 onClick={() => setActiveView('Clients')}
-                                className="bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-750 px-3.5 py-2 rounded-xl font-medium text-sm transition-colors flex items-center gap-2 border border-zinc-200 dark:border-zinc-700 shadow-xs"
+                                className="bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-700 px-3.5 py-2 rounded-xl font-medium text-sm transition-all active:scale-[0.98] flex items-center gap-2 border border-zinc-200 dark:border-zinc-700 shadow-xs cursor-pointer"
                             >
                                 <Users className="w-4 h-4" /> Add Client
                             </button>
                             <button
                                 onClick={() => setActiveView('NewInvoice')}
-                                className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-xl font-semibold text-sm transition-colors shadow-xs active:scale-[0.98] flex items-center gap-2 border border-indigo-500/20"
+                                className="bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-xl font-semibold text-sm transition-all shadow-xs active:scale-[0.98] flex items-center gap-2 border border-indigo-500/20 cursor-pointer"
                             >
                                 <PlusCircle className="w-4 h-4" /> New Invoice
                             </button>
@@ -770,10 +788,10 @@ const Dashboard: React.FC<DashboardProps> = ({ invoices, items, company, setActi
                                 </button>
                                 <button
                                     onClick={() => setActiveView && setActiveView('Items')}
-                                    className="flex flex-col items-center justify-center gap-1.5 p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 transition-all hover:scale-105 active:scale-95 cursor-pointer"
+                                    className="flex flex-col items-center justify-center gap-1 p-2 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-colors active:scale-[0.98] cursor-pointer"
                                 >
-                                    <PlusCircle className="w-4 h-4" />
-                                    <span className="text-[9px] font-bold uppercase text-center">Add Item</span>
+                                    <PlusCircle className="w-3.5 h-3.5" />
+                                    <span className="text-[11px] font-medium text-center">Add Item</span>
                                 </button>
                             </div>
                         </div>
@@ -816,7 +834,7 @@ const Dashboard: React.FC<DashboardProps> = ({ invoices, items, company, setActi
                                     </div>
                                 </div>
                                 <div className="w-full bg-slate-100 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
-                                    <div className="bg-emerald-500 h-full rounded-full transition-all duration-500" style={{ width: `${(metrics.aging.aging0to30 / metrics.aging.totalAging) * 100}%` }}></div>
+                                    <div className="bg-emerald-500 h-full rounded-full transition-all duration-500" style={{ width: `${metrics.aging.totalAging > 0 ? (metrics.aging.aging0to30 / metrics.aging.totalAging) * 100 : 0}%` }}></div>
                                 </div>
                             </div>
 
@@ -838,7 +856,7 @@ const Dashboard: React.FC<DashboardProps> = ({ invoices, items, company, setActi
                                     </div>
                                 </div>
                                 <div className="w-full bg-slate-100 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
-                                    <div className="bg-amber-500 h-full rounded-full transition-all duration-500" style={{ width: `${(metrics.aging.aging31to60 / metrics.aging.totalAging) * 100}%` }}></div>
+                                    <div className="bg-amber-500 h-full rounded-full transition-all duration-500" style={{ width: `${metrics.aging.totalAging > 0 ? (metrics.aging.aging31to60 / metrics.aging.totalAging) * 100 : 0}%` }}></div>
                                 </div>
                             </div>
 
@@ -860,7 +878,7 @@ const Dashboard: React.FC<DashboardProps> = ({ invoices, items, company, setActi
                                     </div>
                                 </div>
                                 <div className="w-full bg-slate-100 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
-                                    <div className="bg-orange-500 h-full rounded-full transition-all duration-500" style={{ width: `${(metrics.aging.aging61to90 / metrics.aging.totalAging) * 100}%` }}></div>
+                                    <div className="bg-orange-500 h-full rounded-full transition-all duration-500" style={{ width: `${metrics.aging.totalAging > 0 ? (metrics.aging.aging61to90 / metrics.aging.totalAging) * 100 : 0}%` }}></div>
                                 </div>
                             </div>
 
@@ -882,7 +900,7 @@ const Dashboard: React.FC<DashboardProps> = ({ invoices, items, company, setActi
                                     </div>
                                 </div>
                                 <div className="w-full bg-slate-100 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
-                                    <div className="bg-rose-500 h-full rounded-full transition-all duration-500" style={{ width: `${(metrics.aging.aging90plus / metrics.aging.totalAging) * 100}%` }}></div>
+                                    <div className="bg-rose-500 h-full rounded-full transition-all duration-500" style={{ width: `${metrics.aging.totalAging > 0 ? (metrics.aging.aging90plus / metrics.aging.totalAging) * 100 : 0}%` }}></div>
                                 </div>
                             </div>
                         </div>
@@ -1040,41 +1058,50 @@ const Dashboard: React.FC<DashboardProps> = ({ invoices, items, company, setActi
                         <div onClick={() => navigateToInvoices()} className="glass-panel p-6 rounded-2xl flex flex-col cursor-pointer hover:shadow-lg transition-all group relative overflow-hidden">
                             <h2 className="text-lg font-bold text-slate-800 dark:text-white mb-5 group-hover:text-accent transition-colors relative z-10">Invoice Status</h2>
                             <div className="flex-grow flex items-center justify-center relative z-10" style={{ minHeight: '220px' }}>
-                                <ResponsiveContainer width="100%" height={220}>
-                                    <PieChart>
-                                        <Pie
-                                            data={[
-                                                { name: 'Paid', value: invoiceStatusCounts.paid, color: '#10b981' },
-                                                { name: 'Partially Paid', value: invoiceStatusCounts.partial, color: '#3b82f6' },
-                                                { name: 'Pending', value: invoiceStatusCounts.pending, color: '#f59e0b' },
-                                                { name: 'Overdue', value: invoiceStatusCounts.overdue, color: '#f43f5e' }
-                                            ].filter(d => d.value > 0)}
-                                            cx="50%"
-                                            cy="50%"
-                                            innerRadius={60}
-                                            outerRadius={80}
-                                            paddingAngle={4}
-                                            dataKey="value"
-                                        >
-                                            {[
-                                                { name: 'Paid', value: invoiceStatusCounts.paid, color: '#10b981' },
-                                                { name: 'Partially Paid', value: invoiceStatusCounts.partial, color: '#3b82f6' },
-                                                { name: 'Pending', value: invoiceStatusCounts.pending, color: '#f59e0b' },
-                                                { name: 'Overdue', value: invoiceStatusCounts.overdue, color: '#f43f5e' }
-                                            ].filter(d => d.value > 0).map((entry, index) => (
-                                                <Cell key={`cell-${index}`} fill={entry.color} />
-                                            ))}
-                                        </Pie>
-                                        <Tooltip
-                                            contentStyle={{ backgroundColor: '#0f172a', border: 'none', borderRadius: '8px', color: '#fff', fontSize: '11px' }}
-                                            formatter={(value) => [`${value} Invoices`]}
-                                        />
-                                    </PieChart>
-                                </ResponsiveContainer>
-                                <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-                                    <span className="text-3xl font-black text-slate-900 dark:text-white">{invoices.length}</span>
-                                    <span className="text-[9px] text-slate-500 uppercase font-black tracking-widest">Invoices</span>
-                                </div>
+                                {invoices.length === 0 ? (
+                                    <div className="w-40 h-40 rounded-full border-4 border-dashed border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center text-center p-4">
+                                        <span className="text-2xl font-black text-slate-400 dark:text-slate-500">0</span>
+                                        <span className="text-[10px] text-slate-400 uppercase font-bold tracking-wider mt-0.5">No Invoices</span>
+                                    </div>
+                                ) : (
+                                    <>
+                                        <ResponsiveContainer width="100%" height={220}>
+                                            <PieChart>
+                                                <Pie
+                                                    data={[
+                                                        { name: 'Paid', value: invoiceStatusCounts.paid, color: '#10b981' },
+                                                        { name: 'Partially Paid', value: invoiceStatusCounts.partial, color: '#3b82f6' },
+                                                        { name: 'Pending', value: invoiceStatusCounts.pending, color: '#f59e0b' },
+                                                        { name: 'Overdue', value: invoiceStatusCounts.overdue, color: '#f43f5e' }
+                                                    ].filter(d => d.value > 0)}
+                                                    cx="50%"
+                                                    cy="50%"
+                                                    innerRadius={60}
+                                                    outerRadius={80}
+                                                    paddingAngle={4}
+                                                    dataKey="value"
+                                                >
+                                                    {[
+                                                        { name: 'Paid', value: invoiceStatusCounts.paid, color: '#10b981' },
+                                                        { name: 'Partially Paid', value: invoiceStatusCounts.partial, color: '#3b82f6' },
+                                                        { name: 'Pending', value: invoiceStatusCounts.pending, color: '#f59e0b' },
+                                                        { name: 'Overdue', value: invoiceStatusCounts.overdue, color: '#f43f5e' }
+                                                    ].filter(d => d.value > 0).map((entry, index) => (
+                                                        <Cell key={`cell-${index}`} fill={entry.color} />
+                                                    ))}
+                                                </Pie>
+                                                <Tooltip
+                                                    contentStyle={{ backgroundColor: '#0f172a', border: 'none', borderRadius: '8px', color: '#fff', fontSize: '11px' }}
+                                                    formatter={(value) => [`${value} Invoices`]}
+                                                />
+                                            </PieChart>
+                                        </ResponsiveContainer>
+                                        <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                                            <span className="text-3xl font-black text-slate-900 dark:text-white">{invoices.length}</span>
+                                            <span className="text-[9px] text-slate-500 uppercase font-black tracking-widest">Invoices</span>
+                                        </div>
+                                    </>
+                                )}
                             </div>
                             <div className="grid grid-cols-4 gap-1.5 mt-6 text-center relative z-10">
                                 <div className="p-2 rounded-xl bg-emerald-50/50 dark:bg-emerald-900/10 border border-emerald-100/50 dark:border-emerald-800/30">

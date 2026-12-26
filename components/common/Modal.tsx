@@ -44,6 +44,16 @@ const Modal: React.FC<ModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
+  // Lock background page scroll while modal is open
+  useEffect(() => {
+    if (!isOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isOpen]);
+
   // Reset maximize state on close
   useEffect(() => {
     if (!isOpen) {
@@ -66,11 +76,13 @@ const Modal: React.FC<ModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
-      className={`fixed inset-0 z-50 flex justify-center items-center p-2 sm:p-4 md:p-6 transition-opacity duration-200 overscroll-contain ${isOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
+      className={`fixed inset-0 z-50 flex justify-center items-center transition-[opacity,padding] duration-300 ease-out overscroll-contain ${
+        isMaximized ? 'p-1 sm:p-2.5' : 'p-2 sm:p-4 md:p-6'
+      } ${isOpen ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
     >
       {/* Backdrop with safe light-dismiss verification */}
       <div 
-        className="absolute inset-0 bg-zinc-950/60 backdrop-blur-xs overscroll-contain"
+        className="absolute inset-0 bg-zinc-950/60 backdrop-blur-xs overscroll-contain transition-opacity duration-300"
         onPointerDown={(e) => {
           if (e.target === e.currentTarget) setPressedBackdrop(true);
         }}
@@ -83,25 +95,25 @@ const Modal: React.FC<ModalProps> = ({
       />
 
       <div 
-        className={`glass-panel rounded-2xl shadow-xl flex flex-col transform transition-all duration-200 border border-zinc-200 dark:border-zinc-800 overscroll-contain z-10 w-full ${
+        className={`glass-panel shadow-2xl flex flex-col transform transition-all duration-300 ease-out border border-zinc-200 dark:border-zinc-800 overscroll-contain z-10 w-full overflow-hidden ${
           isMaximized 
-            ? 'max-w-[98vw] h-[95vh] max-h-[95vh]' 
-            : `${sizeClasses[size]} max-h-[90vh]`
+            ? 'max-w-[98vw] h-[96vh] max-h-[96vh] rounded-xl sm:rounded-2xl' 
+            : `${sizeClasses[size]} max-h-[90vh] rounded-2xl`
         } ${isOpen ? 'scale-100 translate-y-0' : 'scale-95 translate-y-2'}`}
       >
         {/* Header */}
-        <div className="sticky top-0 bg-white dark:bg-[#121316] px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex justify-between items-center z-10 rounded-t-2xl shrink-0">
+        <div className="sticky top-0 bg-white/95 dark:bg-[#121316]/95 backdrop-blur-sm px-5 py-4 border-b border-zinc-200 dark:border-zinc-800 flex justify-between items-center z-10 shrink-0">
           <h2 id={titleId} className="text-base sm:text-lg font-bold text-zinc-900 dark:text-white tracking-tight truncate mr-4">
             {title}
           </h2>
-          <div className="flex items-center gap-1 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             {allowMaximize && (
               <button 
                 type="button"
                 onClick={() => setIsMaximized(!isMaximized)} 
                 title={isMaximized ? "Restore window size" : "Maximize window"}
                 aria-label={isMaximized ? "Restore window size" : "Maximize window"}
-                className="p-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors cursor-pointer"
+                className="p-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 active:scale-95 transition-all cursor-pointer"
               >
                 {isMaximized ? <Minimize2 className="h-4 w-4" strokeWidth={2} /> : <Maximize2 className="h-4 w-4" strokeWidth={2} />}
               </button>
@@ -111,7 +123,7 @@ const Modal: React.FC<ModalProps> = ({
               onClick={onClose} 
               title="Close modal"
               aria-label="Close dialog"
-              className="p-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 transition-colors cursor-pointer"
+              className="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/30 text-zinc-400 hover:text-rose-600 dark:hover:text-rose-400 active:scale-95 transition-all cursor-pointer"
             >
               <X className="h-4 w-4" strokeWidth={2} />
             </button>
@@ -119,7 +131,7 @@ const Modal: React.FC<ModalProps> = ({
         </div>
 
         {/* Scrollable Content Container */}
-        <div className="overflow-y-auto custom-scrollbar flex-1 overscroll-contain">
+        <div className="overflow-y-auto custom-scrollbar flex-1 min-h-0 flex flex-col overscroll-contain">
           {children}
         </div>
       </div>

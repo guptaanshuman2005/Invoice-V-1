@@ -1022,7 +1022,17 @@ const NewInvoice: React.FC<NewInvoiceProps> = ({
                                         </div>
                                     </td>
                                     <td className="p-3">
-                                        <input type="number" min="0" className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-2 text-center focus:ring-1 focus:ring-accent focus:outline-none" value={item.quantity} onChange={e => handleItemChange(index, 'quantity', e.target.value)} />
+                                        <input
+                                            type="number"
+                                            inputMode="decimal"
+                                            min="0"
+                                            step="any"
+                                            placeholder="1"
+                                            className="w-full bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-2 text-center focus:ring-1 focus:ring-accent focus:outline-none"
+                                            value={item.quantity === 0 ? '' : item.quantity}
+                                            onFocus={e => e.currentTarget.select()}
+                                            onChange={e => handleItemChange(index, 'quantity', e.target.value)}
+                                        />
                                     </td>
                                     <td className="p-3">
                                         <select className="w-full bg-transparent border-b border-transparent focus:border-accent focus:outline-none py-1 text-center" value={item.unit} onChange={e => handleItemChange(index, 'unit', e.target.value)}>
@@ -1030,10 +1040,31 @@ const NewInvoice: React.FC<NewInvoiceProps> = ({
                                         </select>
                                     </td>
                                     <td className="p-3">
-                                        <input type="number" min="0" className="w-full bg-transparent border-b border-transparent focus:border-accent focus:outline-none py-1 text-right" value={item.price} onChange={e => handleItemChange(index, 'price', e.target.value)} />
+                                        <input
+                                            type="number"
+                                            inputMode="decimal"
+                                            min="0"
+                                            step="any"
+                                            placeholder="0.00"
+                                            className="w-full bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-accent focus:outline-none py-1 text-right font-mono"
+                                            value={item.price === 0 ? '' : item.price}
+                                            onFocus={e => e.currentTarget.select()}
+                                            onChange={e => handleItemChange(index, 'price', e.target.value)}
+                                        />
                                     </td>
                                     <td className="p-3">
-                                        <input type="number" min="0" className="w-full bg-transparent border-b border-transparent focus:border-accent focus:outline-none py-1 text-center" value={item.gstRate} onChange={e => handleItemChange(index, 'gstRate', e.target.value)} />
+                                        <input
+                                            type="number"
+                                            inputMode="decimal"
+                                            min="0"
+                                            max="100"
+                                            step="any"
+                                            placeholder="0"
+                                            className="w-full bg-transparent border-b border-transparent hover:border-slate-300 dark:hover:border-slate-700 focus:border-accent focus:outline-none py-1 text-center font-mono"
+                                            value={item.gstRate === 0 ? '' : item.gstRate}
+                                            onFocus={e => e.currentTarget.select()}
+                                            onChange={e => handleItemChange(index, 'gstRate', e.target.value)}
+                                        />
                                     </td>
                                     <td className="p-3 text-right font-medium text-slate-900 dark:text-white">
                                         ₹{((Number(item.price) || 0) * (Number(item.quantity) || 0)).toFixed(2)}
@@ -1274,10 +1305,13 @@ const NewInvoice: React.FC<NewInvoiceProps> = ({
                          <Input 
                              label="Selling Price (₹) *" 
                              type="number" 
+                             inputMode="decimal"
                              min="0" 
-                             step="0.01" 
-                             value={newItemData.price ?? 0} 
-                             onChange={e => setNewItemData({...newItemData, price: parseFloat(e.target.value) || 0})} 
+                             step="any" 
+                             placeholder="0.00"
+                             value={newItemData.price === 0 || newItemData.price === undefined ? '' : newItemData.price} 
+                             onFocus={e => e.currentTarget.select()}
+                             onChange={e => setNewItemData({...newItemData, price: e.target.value === '' ? 0 : (parseFloat(e.target.value) || 0)})} 
                              required 
                          />
                          <div>
@@ -1298,9 +1332,13 @@ const NewInvoice: React.FC<NewInvoiceProps> = ({
                          <Input 
                              label="Opening / Initial Stock Quantity" 
                              type="number" 
+                             inputMode="decimal"
                              min="0" 
-                             value={newItemData.quantityInStock ?? 0} 
-                             onChange={e => setNewItemData({...newItemData, quantityInStock: parseFloat(e.target.value) || 0})} 
+                             step="any"
+                             placeholder="0"
+                             value={newItemData.quantityInStock === 0 || newItemData.quantityInStock === undefined ? '' : newItemData.quantityInStock} 
+                             onFocus={e => e.currentTarget.select()}
+                             onChange={e => setNewItemData({...newItemData, quantityInStock: e.target.value === '' ? 0 : (parseFloat(e.target.value) || 0)})} 
                          />
                          <p className="text-xs text-slate-400 mt-1">
                              Stock will be tracked automatically in Inventory. Items reaching 0 or negative stock display warning alerts.

@@ -1121,10 +1121,10 @@ export const InvoiceView: React.FC<{
         </div>
       )}
 
-      <div className="max-h-[80vh] overflow-y-auto bg-slate-100 dark:bg-tertiary-dark p-4 flex flex-col items-center gap-4">
+      <div className="flex-1 min-h-0 overflow-y-auto bg-slate-100 dark:bg-tertiary-dark p-4 flex flex-col items-center gap-4">
         {viewTab === 'invoice' ? (
           <>
-            <div className="w-[210mm] bg-white min-h-[297mm] shadow-2xl origin-top scale-[0.8] md:scale-100"> 
+            <div className="w-full max-w-[210mm] bg-white min-h-[297mm] shadow-2xl overflow-x-auto"> 
               <InvoiceContent invoice={invoice} company={company} documentTitle={documentTitle} />
             </div>
 

@@ -23,10 +23,12 @@ const Landing: React.FC<LandingProps> = ({
   onNavigateToTerms 
 }) => {
   return (
-    <div className="min-h-screen bg-[#F9FAFB] dark:bg-[#0B0C0E] font-sans selection:bg-indigo-500/20 text-zinc-900 dark:text-zinc-100 relative">
+    <div className="min-h-screen bg-[#F9FAFB] dark:bg-[#0B0C0E] font-sans selection:bg-indigo-500/20 text-zinc-900 dark:text-zinc-100 relative overflow-x-hidden">
+      {/* Subtle Ambient Hero Backdrop */}
+      <div className="pointer-events-none absolute top-0 left-1/2 -translate-x-1/2 w-[900px] h-[420px] bg-gradient-to-b from-indigo-500/10 via-emerald-500/5 to-transparent blur-3xl -z-0" />
       
       {/* Sticky App-Style Header Navbar */}
-      <header className="sticky top-0 z-50 h-16 border-b border-zinc-200/80 dark:border-zinc-800/80 bg-white/90 dark:bg-[#0B0C0E]/90 backdrop-blur-md flex items-center justify-between px-6 sm:px-10">
+      <header className="sticky top-0 z-50 h-16 border-b border-zinc-200/80 dark:border-zinc-800/80 bg-white/90 dark:bg-[#0B0C0E]/90 backdrop-blur-md flex items-center justify-between px-4 sm:px-10">
         
         {/* Brand Area */}
         <div className="flex items-center gap-3">
@@ -46,12 +48,12 @@ const Landing: React.FC<LandingProps> = ({
         </div>
 
         {/* Navigation CTAs */}
-        <div className="flex items-center gap-3 sm:gap-4">
+        <div className="flex items-center gap-2 sm:gap-4">
           <button 
             onClick={onExploreDemo || onLaunchSandbox}
-            className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-600 dark:text-zinc-300 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors px-3 py-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800/60"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-zinc-600 dark:text-zinc-300 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors px-2.5 sm:px-3 py-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800/60 cursor-pointer"
           >
-            <span>Interactive Demo</span>
+            <span>Demo</span>
           </button>
           
           <button 
@@ -98,7 +100,7 @@ const Landing: React.FC<LandingProps> = ({
         </p>
 
         {/* Hero CTA Action Buttons */}
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 max-w-md mx-auto mb-16">
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 max-w-md mx-auto mb-10">
           <Button 
             variant="primary"
             onClick={onGetStarted}
@@ -117,6 +119,25 @@ const Landing: React.FC<LandingProps> = ({
               <span>Try interactive demo</span>
             </Button>
           )}
+        </div>
+
+        {/* Indian SME Capabilities Pill Strip */}
+        <div className="flex flex-wrap items-center justify-center gap-2.5 max-w-3xl mx-auto mb-12">
+          {[
+            'Auto CGST / SGST / IGST Split',
+            'Party Khata & WhatsApp Ledger',
+            'Delivery Challan & Proforma',
+            'Multi-Receipt Vouchers',
+            'Auto ₹1 Round-Off'
+          ].map((tag) => (
+            <span
+              key={tag}
+              className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-white/80 dark:bg-zinc-900/80 border border-zinc-200/80 dark:border-zinc-800 text-zinc-600 dark:text-zinc-300 shadow-2xs"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+              {tag}
+            </span>
+          ))}
         </div>
 
         {/* Demo Callout Showcase Card */}
@@ -164,24 +185,24 @@ const Landing: React.FC<LandingProps> = ({
           <div className="grid md:grid-cols-3 gap-6 max-w-5xl mx-auto">
             
             {/* Feature 1 */}
-            <div className="p-6 rounded-2xl glass-panel border border-zinc-200/80 dark:border-zinc-800/80 transition-colors hover:border-zinc-300 dark:hover:border-zinc-700">
-              <div className="w-10 h-10 bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-xl flex items-center justify-center mb-4">
-                <BarChart3 className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+            <div className="p-6 rounded-2xl glass-panel border border-zinc-200/80 dark:border-zinc-800/80 transition-all hover:border-indigo-300/70 dark:hover:border-indigo-700/60 hover:-translate-y-0.5 hover:shadow-md">
+              <div className="w-10 h-10 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 rounded-xl flex items-center justify-center mb-4">
+                <BarChart3 className="w-5 h-5" />
               </div>
-              <h3 className="text-base font-semibold text-zinc-900 dark:text-white mb-2">Revenue & Tax Analytics</h3>
+              <h3 className="text-base font-semibold text-zinc-900 dark:text-white mb-2">Party Khata & Aging Analytics</h3>
               <p className="text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
-                Track total revenue, overdue accounts, receivables aging, and GST tax breakdowns with clear, responsive summaries.
+                1-click customer ledger statements, receivables aging drill-downs, and multi-receipt payment vouchers shared directly on WhatsApp.
               </p>
             </div>
 
             {/* Feature 2 */}
-            <div className="p-6 rounded-2xl glass-panel border border-zinc-200/80 dark:border-zinc-800/80 transition-colors hover:border-zinc-300 dark:hover:border-zinc-700">
-              <div className="w-10 h-10 bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-xl flex items-center justify-center mb-4">
-                <IndianRupee className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+            <div className="p-6 rounded-2xl glass-panel border border-zinc-200/80 dark:border-zinc-800/80 transition-all hover:border-emerald-300/70 dark:hover:border-emerald-700/60 hover:-translate-y-0.5 hover:shadow-md">
+              <div className="w-10 h-10 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 rounded-xl flex items-center justify-center mb-4">
+                <IndianRupee className="w-5 h-5" />
               </div>
-              <h3 className="text-base font-semibold text-zinc-900 dark:text-white mb-2">GST & E-Way Ready</h3>
+              <h3 className="text-base font-semibold text-zinc-900 dark:text-white mb-2">GST, Challans & GSTR Exports</h3>
               <p className="text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
-                Indian GST council compliance with automatic CGST, SGST, IGST calculation and E-Way bill consignment numbers.
+                Switch between Tax Invoices, Delivery Challans, Proforma Invoices, and Credit/Debit Notes with automatic CGST/SGST/IGST & GSTR-1/3B exports.
               </p>
             </div>
 

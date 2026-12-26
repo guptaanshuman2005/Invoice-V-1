@@ -1591,12 +1591,17 @@ const Clients: React.FC<ClientsProps> = ({ clients, setClients, invoices, compan
               {viewingClient && (
                   <div 
                       style={{
-                          width: isMaximized ? '100%' : `${panelWidth}px`,
+                          width: isMaximized ? '100%' : undefined,
                           maxWidth: '100%'
                       }}
-                      className={`w-full ${isMaximized ? '' : 'xl:shrink-0'} animate-fade-in mt-6 xl:mt-0 ${viewingClient && !isMaximized ? 'xl:pl-3' : ''}`}
+                      className={`w-full transition-all duration-300 ease-out animate-fade-in mt-6 xl:mt-0 ${
+                          isMaximized ? '' : 'xl:shrink-0 xl:pl-3'
+                      }`}
                   >
-                      <div className="sticky top-6">
+                      <div
+                          style={!isMaximized ? ({ '--panel-w': `${panelWidth}px` } as React.CSSProperties) : undefined}
+                          className={`sticky top-6 w-full ${!isMaximized ? 'xl:w-[var(--panel-w)]' : ''}`}
+                      >
                           <ClientHistoryPanel 
                               client={viewingClient} 
                               invoices={invoices} 
@@ -1611,7 +1616,10 @@ const Clients: React.FC<ClientsProps> = ({ clients, setClients, invoices, compan
                                   window.open(`mailto:${inv.client?.email || ''}?subject=${subject}&body=${body}`, '_blank', 'noopener,noreferrer');
                               }}
                               onRecordPaymentClick={(inv) => setPaymentModalInvoice(inv)}
-                              onClose={() => setViewingClient(null)}
+                              onClose={() => {
+                                  setViewingClient(null);
+                                  setIsMaximized(false);
+                              }}
                               isMaximized={isMaximized}
                               onToggleMaximize={() => setIsMaximized(!isMaximized)}
                               panelWidth={panelWidth}

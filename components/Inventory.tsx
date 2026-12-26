@@ -177,7 +177,7 @@ const Inventory: React.FC<InventoryProps> = ({ items, setItems, onBulkStockUpdat
                                     <td className="px-6 py-4 text-center uppercase">{item.unit}</td>
                                     <td className="px-6 py-4">
                                         {editingItemId === item.id ? (
-                                            <div className="relative"><Input label="" type="number" value={stockValue} onChange={e => setStockValue(parseInt(e.target.value) || 0)} className="!py-1 w-24" error={stockError || undefined} /></div>
+                                            <div className="relative"><Input label="" type="number" inputMode="numeric" min="0" placeholder="0" value={stockValue === 0 ? '' : stockValue} onFocus={e => e.currentTarget.select()} onChange={e => setStockValue(e.target.value === '' ? 0 : (parseInt(e.target.value, 10) || 0))} className="!py-1 w-24" error={stockError || undefined} /></div>
                                         ) : (
                                             <div className="flex items-center gap-2">
                                                 <span className={`inline-flex items-center px-3 py-1 rounded-full text-xs font-bold shadow-sm ${
@@ -222,7 +222,7 @@ const Inventory: React.FC<InventoryProps> = ({ items, setItems, onBulkStockUpdat
                             return (
                                 <div key={id} className="flex items-center justify-between p-3.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200/70 dark:border-slate-700/70">
                                     <span className="text-xs font-semibold text-slate-800 dark:text-slate-200 truncate pr-4">{item.name}</span>
-                                    <input type="number" className="w-24 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-accent focus:outline-none" value={bulkUpdates[id] ?? item.quantityInStock} onChange={(e) => handleBulkUpdateChange(id, e.target.value)} min="0" />
+                                    <input type="number" inputMode="numeric" placeholder="0" className="w-24 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-xs font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-accent focus:outline-none" value={(bulkUpdates[id] ?? item.quantityInStock) === 0 ? '' : (bulkUpdates[id] ?? item.quantityInStock)} onFocus={e => e.currentTarget.select()} onChange={(e) => handleBulkUpdateChange(id, e.target.value)} min="0" />
                                 </div>
                             );
                         })}
