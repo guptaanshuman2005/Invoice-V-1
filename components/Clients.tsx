@@ -1259,9 +1259,9 @@ const Clients: React.FC<ClientsProps> = ({ clients, setClients, invoices, compan
   const [panelWidth, setPanelWidth] = useState<number>(() => {
     try {
       const saved = localStorage.getItem('invoicepro_client_panel_width');
-      return saved ? Math.max(420, Math.min(920, parseInt(saved, 10))) : 560;
+      return saved ? Math.max(380, Math.min(850, parseInt(saved, 10))) : 490;
     } catch {
-      return 560;
+      return 490;
     }
   });
   const [isDragging, setIsDragging] = useState(false);
@@ -1476,24 +1476,24 @@ const Clients: React.FC<ClientsProps> = ({ clients, setClients, invoices, compan
           )}
 
           {/* Resizable Split Container */}
-          <div ref={splitContainerRef} className="flex flex-col xl:flex-row items-start relative w-full gap-0">
+          <div ref={splitContainerRef} className="flex flex-col xl:flex-row items-stretch relative min-h-[550px] w-full gap-0">
               {/* Client List (Left Pane) */}
               <div 
                   style={{
-                      display: isMaximized && viewingClient ? 'none' : 'flex',
+                      display: isMaximized && viewingClient ? 'none' : 'block',
+                      flex: viewingClient ? '1 1 0%' : '1 1 100%',
+                      minWidth: viewingClient ? '280px' : '100%'
                   }}
-                  className={`glass-panel rounded-2xl overflow-hidden transition-all duration-200 flex-1 min-w-0 w-full flex-col border border-slate-200/80 dark:border-slate-800/80 shadow-sm ${
-                      viewingClient ? 'xl:min-w-[300px]' : ''
-                  }`}
+                  className="glass-panel rounded-2xl overflow-hidden transition-[flex] duration-150 min-w-0 flex flex-col border border-slate-200/80 dark:border-slate-800/80 shadow-sm"
               >
-                  <div className="overflow-x-auto custom-scrollbar">
+                  <div className="overflow-x-auto custom-scrollbar flex-1">
                       <table className={`w-full text-left text-sm ${viewingClient ? 'min-w-0' : 'min-w-[650px]'}`}>
                           <thead className="bg-slate-50 dark:bg-slate-800/50 text-xs uppercase text-slate-500 dark:text-slate-400 font-semibold border-b border-slate-200 dark:border-slate-800">
                               <tr>
                                   <th className="px-3 sm:px-4 py-3 w-10"><input type="checkbox" checked={selectedIds.length === filteredClients.length && filteredClients.length > 0} onChange={handleSelectAll} className="rounded border-slate-300 text-accent focus:ring-accent" /></th>
                                   <th className="px-3 sm:px-4 py-3">Name</th>
-                                  <th className={`px-4 py-3 ${viewingClient ? 'hidden' : ''}`}>Contact</th>
-                                  <th className={`px-4 py-3 ${viewingClient ? 'hidden' : ''}`}>Location</th>
+                                  <th className={`px-4 py-3 ${viewingClient ? 'hidden 2xl:table-cell' : ''}`}>Contact</th>
+                                  <th className={`px-4 py-3 ${viewingClient ? 'hidden xl:table-cell' : ''}`}>Location</th>
                                   <th className="px-3 sm:px-4 py-3 text-right">Actions</th>
                               </tr>
                           </thead>
@@ -1514,32 +1514,27 @@ const Clients: React.FC<ClientsProps> = ({ clients, setClients, invoices, compan
                                           <td className="px-3 sm:px-4 py-3.5" onClick={e => e.stopPropagation()}>
                                               <input type="checkbox" checked={selectedIds.includes(client.id)} onChange={() => handleSelectOne(client.id)} className="rounded border-slate-300 text-accent focus:ring-accent" />
                                           </td>
-                                          <td className="px-3 sm:px-4 py-3.5 font-bold text-slate-900 dark:text-white min-w-0">
-                                              <div className="flex items-center gap-2 min-w-0">
-                                                  {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-indigo-500 shrink-0"></span>}
-                                                  <span className="truncate">{client.name}</span>
+                                          <td className="px-3 sm:px-4 py-3.5 font-bold text-slate-900 dark:text-white">
+                                              <div className="flex items-center gap-2">
+                                                  {isSelected && <span className="w-1.5 h-1.5 rounded-full bg-indigo-600"></span>}
+                                                  <span>{client.name}</span>
                                               </div>
-                                              {viewingClient && (client.city || client.phone) && (
-                                                  <div className="text-[11px] font-normal text-slate-400 truncate mt-0.5">
-                                                      {[client.city, client.state].filter(Boolean).join(', ') || client.phone}
-                                                  </div>
-                                              )}
                                               {client.tags && client.tags.length > 0 && (
                                                   <div className="flex gap-1 mt-1 flex-wrap">
                                                       {client.tags.map(t => <span key={t} className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium ${getTagColor(t)}`}>{t}</span>)}
                                                   </div>
                                               )}
                                           </td>
-                                          <td className={`px-4 py-3.5 text-slate-500 dark:text-slate-400 ${viewingClient ? 'hidden' : ''}`}>
+                                          <td className={`px-4 py-3.5 text-slate-500 dark:text-slate-400 ${viewingClient ? 'hidden 2xl:table-cell' : ''}`}>
                                               <div className="flex flex-col text-xs">
                                                   <span className="font-medium text-slate-700 dark:text-slate-300">{client.email || '—'}</span>
                                                   <span className="text-slate-400 mt-0.5">{client.phone || '—'}</span>
                                               </div>
                                           </td>
-                                          <td className={`px-4 py-3.5 text-xs text-slate-500 dark:text-slate-400 ${viewingClient ? 'hidden' : ''}`}>
+                                          <td className={`px-4 py-3.5 text-xs text-slate-500 dark:text-slate-400 ${viewingClient ? 'hidden xl:table-cell' : ''}`}>
                                               {client.city ? `${client.city}${client.state ? `, ${client.state}` : ''}` : '—'}
                                           </td>
-                                          <td className="px-3 sm:px-4 py-3.5 text-right whitespace-nowrap space-x-0.5" onClick={e => e.stopPropagation()}>
+                                          <td className="px-3 sm:px-4 py-3.5 text-right space-x-1" onClick={e => e.stopPropagation()}>
                                               <button 
                                                   onClick={() => {
                                                       setViewingClient(client);
@@ -1549,7 +1544,7 @@ const Clients: React.FC<ClientsProps> = ({ clients, setClients, invoices, compan
                                                   title="View Khata / Party Ledger Statement"
                                               >
                                                   <FileSpreadsheet className="h-4 w-4" strokeWidth={2} />
-                                                  <span className={viewingClient ? 'hidden' : 'hidden sm:inline'}>Khata</span>
+                                                  <span className="hidden sm:inline">Khata</span>
                                               </button>
                                               <button onClick={() => handleOpenModal(client)} className="text-slate-400 hover:text-accent p-1.5 rounded-lg hover:bg-accent/10 active:scale-95 transition-all" title="Edit Client"><Edit className="h-4 w-4" strokeWidth={2} /></button>
                                               <button onClick={() => handleDeleteClient(client.id)} className="text-slate-400 hover:text-rose-600 p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-950/30 active:scale-95 transition-all" title="Delete Client"><Trash2 className="h-4 w-4" strokeWidth={2} /></button>
@@ -1595,14 +1590,13 @@ const Clients: React.FC<ClientsProps> = ({ clients, setClients, invoices, compan
               {/* History Panel Side View */}
               {viewingClient && (
                   <div 
-                      style={!isMaximized ? ({ '--panel-w': `${panelWidth}px` } as React.CSSProperties) : undefined}
-                      className={`animate-fade-in mt-6 xl:mt-0 transition-[width] duration-200 ease-out ${
-                          isMaximized
-                              ? 'w-full flex-1 min-w-0'
-                              : 'w-full xl:w-[var(--panel-w)] xl:shrink-0 xl:pl-3'
-                      }`}
+                      style={{
+                          width: isMaximized ? '100%' : `${panelWidth}px`,
+                          maxWidth: '100%'
+                      }}
+                      className={`w-full ${isMaximized ? '' : 'xl:shrink-0'} animate-fade-in mt-6 xl:mt-0 ${viewingClient && !isMaximized ? 'xl:pl-3' : ''}`}
                   >
-                      <div className="sticky top-6 w-full">
+                      <div className="sticky top-6">
                           <ClientHistoryPanel 
                               client={viewingClient} 
                               invoices={invoices} 
