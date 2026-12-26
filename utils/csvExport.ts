@@ -537,7 +537,7 @@ export const generateGSTR1JSON = (invoices: Invoice[], company: Company, fp: str
     }));
 
     // Document Issue
-    const sortedInvoices = [...invoiceNumbers].sort();
+    const sortedInvoices = invoiceNumbers.toSorted();
     const doc_det: any[] = [
         {
             doc_num: 1,
@@ -556,7 +556,7 @@ export const generateGSTR1JSON = (invoices: Invoice[], company: Company, fp: str
     ];
 
     if (creditNoteNumbers.length > 0) {
-        const sortedCN = [...creditNoteNumbers].sort();
+        const sortedCN = creditNoteNumbers.toSorted();
         doc_det.push({
             doc_num: 2,
             doc_typ: "Credit Note",
@@ -574,7 +574,7 @@ export const generateGSTR1JSON = (invoices: Invoice[], company: Company, fp: str
     }
 
     if (debitNoteNumbers.length > 0) {
-        const sortedDN = [...debitNoteNumbers].sort();
+        const sortedDN = debitNoteNumbers.toSorted();
         doc_det.push({
             doc_num: 3,
             doc_typ: "Debit Note",

@@ -245,6 +245,7 @@ const Auth: React.FC<AuthProps> = ({ onBack, initialView = 'login' }) => {
                   label="Email address" 
                   id="email" 
                   type="email" 
+                  autoComplete="email"
                   value={email} 
                   onChange={(e) => { setEmail(e.target.value); validateAndSetField('email', e.target.value); }} 
                   required 
@@ -256,6 +257,7 @@ const Auth: React.FC<AuthProps> = ({ onBack, initialView = 'login' }) => {
                     label="Password" 
                     id="password" 
                     type="password" 
+                    autoComplete="current-password"
                     value={password} 
                     onChange={(e) => { setPassword(e.target.value); validateAndSetField('password', e.target.value); }} 
                     required 
@@ -314,6 +316,7 @@ const Auth: React.FC<AuthProps> = ({ onBack, initialView = 'login' }) => {
                   label="Full Name" 
                   id="name" 
                   type="text" 
+                  autoComplete="name"
                   value={name} 
                   onChange={(e) => { setName(e.target.value); validateAndSetField('name', e.target.value); }} 
                   required 
@@ -324,6 +327,7 @@ const Auth: React.FC<AuthProps> = ({ onBack, initialView = 'login' }) => {
                   label="Email Address" 
                   id="email" 
                   type="email" 
+                  autoComplete="email"
                   value={email} 
                   onChange={(e) => { setEmail(e.target.value); validateAndSetField('email', e.target.value); }} 
                   required 
@@ -334,6 +338,7 @@ const Auth: React.FC<AuthProps> = ({ onBack, initialView = 'login' }) => {
                   label="Create Password" 
                   id="password" 
                   type="password" 
+                  autoComplete="new-password"
                   value={password} 
                   onChange={(e) => { setPassword(e.target.value); validateAndSetField('password', e.target.value, true); }} 
                   required 
@@ -344,6 +349,7 @@ const Auth: React.FC<AuthProps> = ({ onBack, initialView = 'login' }) => {
                   label="Confirm Password" 
                   id="confirmPassword" 
                   type="password" 
+                  autoComplete="new-password"
                   value={confirmPassword} 
                   onChange={(e) => { setConfirmPassword(e.target.value); }} 
                   required 

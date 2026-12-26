@@ -68,7 +68,7 @@ const Inventory: React.FC<InventoryProps> = ({ items, setItems, onBulkStockUpdat
         return result;
     }, [items, searchQuery, stockFilter]);
 
-    const sortedHistory = useMemo(() => [...stockHistory].sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()), [stockHistory]);
+    const sortedHistory = useMemo(() => stockHistory.toSorted((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()), [stockHistory]);
 
     // Handlers
     const handleEditClick = (item: Item) => { setEditingItemId(item.id); setStockValue(item.quantityInStock); setStockError(null); };

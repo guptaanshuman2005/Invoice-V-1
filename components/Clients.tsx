@@ -76,6 +76,7 @@ const ClientForm: React.FC<{
     }, [setClient, setErrors]);
 
     const handleTagAdd = (e: React.KeyboardEvent) => {
+        if (e.nativeEvent.isComposing || e.keyCode === 229) return;
         if (e.key === 'Enter' || e.key === ',') {
             e.preventDefault();
             const newTag = tagInput.trim();
@@ -355,7 +356,7 @@ const ClientHistoryPanel: React.FC<ClientHistoryPanelProps> = ({
         }
 
         const periodEntries: Omit<LedgerRow, 'runningBalance'>[] = [];
-        const sortedInvoices = [...clientInvoices].sort((a, b) => new Date(a.issueDate).getTime() - new Date(b.issueDate).getTime());
+        const sortedInvoices = clientInvoices.toSorted((a, b) => new Date(a.issueDate).getTime() - new Date(b.issueDate).getTime());
 
         sortedInvoices.forEach(inv => {
             const invDate = new Date(inv.issueDate);
