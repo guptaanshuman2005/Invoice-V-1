@@ -9,6 +9,7 @@ import { InvoiceView } from './Invoices';
 import { RecordPaymentModal } from './RecordPaymentModal';
 import { validateEmail, validateRequired, validateGstin, fetchLocationByPincode } from '../utils/validation';
 import { arrayToCSV, downloadCSV } from '../utils/csvExport';
+import { escapeHtml } from '../utils/invoiceUtils';
 import { Clock, IndianRupee, CheckCircle, FileText, Eye, Edit, Mail, Trash2, AlertCircle, Search, Plus, Download, Upload, X, Maximize2, Minimize2, ArrowLeft, Printer, Share2, Calendar, MessageCircle, FileSpreadsheet, CreditCard } from 'lucide-react';
 import { trackEvent } from '../utils/analytics';
 import { toast } from 'sonner';
@@ -546,9 +547,9 @@ const ClientHistoryPanel: React.FC<ClientHistoryPanelProps> = ({
 
         const rowsHtml = ledgerData.rows.map(r => `
             <tr>
-                <td style="padding: 8px 12px; border-bottom: 1px solid #e2e8f0; font-family: monospace;">${r.date}</td>
-                <td style="padding: 8px 12px; border-bottom: 1px solid #e2e8f0; font-family: monospace; font-weight: bold; color: #4338ca;">${r.ref}</td>
-                <td style="padding: 8px 12px; border-bottom: 1px solid #e2e8f0;">${r.particulars}</td>
+                <td style="padding: 8px 12px; border-bottom: 1px solid #e2e8f0; font-family: monospace;">${escapeHtml(r.date)}</td>
+                <td style="padding: 8px 12px; border-bottom: 1px solid #e2e8f0; font-family: monospace; font-weight: bold; color: #4338ca;">${escapeHtml(r.ref)}</td>
+                <td style="padding: 8px 12px; border-bottom: 1px solid #e2e8f0;">${escapeHtml(r.particulars)}</td>
                 <td style="padding: 8px 12px; border-bottom: 1px solid #e2e8f0; text-align: right; color: #2563eb;">${r.debit > 0 ? `₹${r.debit.toFixed(2)}` : '-'}</td>
                 <td style="padding: 8px 12px; border-bottom: 1px solid #e2e8f0; text-align: right; color: #16a34a;">${r.credit > 0 ? `₹${r.credit.toFixed(2)}` : '-'}</td>
                 <td style="padding: 8px 12px; border-bottom: 1px solid #e2e8f0; text-align: right; font-weight: bold;">₹${r.runningBalance.toFixed(2)} ${r.runningBalance >= 0 ? 'Dr' : 'Cr'}</td>
@@ -559,7 +560,7 @@ const ClientHistoryPanel: React.FC<ClientHistoryPanelProps> = ({
             <!DOCTYPE html>
             <html>
             <head>
-                <title>Account Statement - ${client.name}</title>
+                <title>Account Statement - ${escapeHtml(client.name)}</title>
                 <style>
                     body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #1e293b; padding: 40px; margin: 0; }
                     .header { display: flex; justify-content: space-between; border-bottom: 2px solid #0f172a; padding-bottom: 20px; margin-bottom: 24px; }
@@ -580,24 +581,24 @@ const ClientHistoryPanel: React.FC<ClientHistoryPanelProps> = ({
             <body>
                 <div class="header">
                     <div>
-                        <div class="title">${company.details.name || 'Company Name'}</div>
-                        <div class="subtitle">${company.details.address || ''} ${company.details.city || ''} ${company.details.state || ''}</div>
-                        <div class="subtitle">GSTIN: <strong>${company.details.gstin || 'N/A'}</strong> • Phone: ${company.details.phone || 'N/A'}</div>
+                        <div class="title">${escapeHtml(company.details.name || 'Company Name')}</div>
+                        <div class="subtitle">${escapeHtml(company.details.address || '')} ${escapeHtml(company.details.city || '')} ${escapeHtml(company.details.state || '')}</div>
+                        <div class="subtitle">GSTIN: <strong>${escapeHtml(company.details.gstin || 'N/A')}</strong> • Phone: ${escapeHtml(company.details.phone || 'N/A')}</div>
                     </div>
                     <div style="text-align: right;">
                         <div style="font-size: 20px; font-weight: 800; color: #4f46e5;">ACCOUNT STATEMENT</div>
                         <div style="font-size: 12px; color: #64748b; margin-top: 4px;">Khata / Ledger</div>
-                        <div style="font-size: 12px; font-weight: 600; margin-top: 4px;">Period: ${ledgerStartDate} to ${ledgerEndDate}</div>
+                        <div style="font-size: 12px; font-weight: 600; margin-top: 4px;">Period: ${escapeHtml(ledgerStartDate)} to ${escapeHtml(ledgerEndDate)}</div>
                     </div>
                 </div>
 
                 <div class="grid">
                     <div class="box">
                         <div style="font-size: 11px; font-weight: 800; text-transform: uppercase; color: #64748b; margin-bottom: 6px;">Client Details:</div>
-                        <div style="font-size: 15px; font-weight: 800; color: #0f172a;">${client.name}</div>
-                        ${client.address ? `<div>${client.address}, ${client.city || ''} ${client.state || ''}</div>` : ''}
-                        <div>GSTIN: <strong>${client.gstin || 'Unregistered'}</strong></div>
-                        ${client.phone ? `<div>Phone: ${client.phone}</div>` : ''}
+                        <div style="font-size: 15px; font-weight: 800; color: #0f172a;">${escapeHtml(client.name)}</div>
+                        ${client.address ? `<div>${escapeHtml(client.address)}, ${escapeHtml(client.city || '')} ${escapeHtml(client.state || '')}</div>` : ''}
+                        <div>GSTIN: <strong>${escapeHtml(client.gstin || 'Unregistered')}</strong></div>
+                        ${client.phone ? `<div>Phone: ${escapeHtml(client.phone)}</div>` : ''}
                     </div>
                     <div class="box">
                         <div style="font-size: 11px; font-weight: 800; text-transform: uppercase; color: #64748b; margin-bottom: 6px;">Statement Summary:</div>
@@ -667,7 +668,7 @@ const ClientHistoryPanel: React.FC<ClientHistoryPanelProps> = ({
                         <p>Please notify us within 7 days in case of any discrepancy.</p>
                     </div>
                     <div style="text-align: center; width: 220px; border-top: 1px solid #0f172a; padding-top: 8px;">
-                        <strong>For ${company.details.name || 'Company'}</strong><br/>
+                        <strong>For ${escapeHtml(company.details.name || 'Company')}</strong><br/>
                         <span style="font-size: 11px;">Authorized Signatory</span>
                     </div>
                 </div>
@@ -702,7 +703,7 @@ const ClientHistoryPanel: React.FC<ClientHistoryPanelProps> = ({
             `Thank you for your business!\n*${company.details?.name || ''}*`;
 
         const url = `https://wa.me/${phoneParam}?text=${encodeURIComponent(msg)}`;
-        window.open(url, '_blank');
+        window.open(url, '_blank', 'noopener,noreferrer');
     };
 
     const timelineEvents = useMemo(() => {
@@ -1606,7 +1607,7 @@ const Clients: React.FC<ClientsProps> = ({ clients, setClients, invoices, compan
                               onEmailInvoice={(inv) => {
                                   const subject = encodeURIComponent(`Invoice ${inv.invoiceNumber} from ${company.details?.name || 'Company'}`);
                                   const body = encodeURIComponent(`Dear ${inv.client?.name || 'Client'},\n\nPlease find the billing details for Invoice #${inv.invoiceNumber}.\nGrand Total: ₹${inv.grandTotal.toFixed(2)}\nIssue Date: ${inv.issueDate}\nDue Date: ${inv.dueDate}\n\nThank you for your business,\n${company.details?.name || ''}`);
-                                  window.open(`mailto:${inv.client?.email || ''}?subject=${subject}&body=${body}`, '_blank');
+                                  window.open(`mailto:${inv.client?.email || ''}?subject=${subject}&body=${body}`, '_blank', 'noopener,noreferrer');
                               }}
                               onRecordPaymentClick={(inv) => setPaymentModalInvoice(inv)}
                               onClose={() => setViewingClient(null)}

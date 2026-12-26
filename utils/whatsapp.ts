@@ -42,7 +42,7 @@ export const sendInvoiceViaWhatsApp = (invoice: Invoice, client: Client | undefi
     ? `https://wa.me/${clientPhone}?text=${encodedMessage}`
     : `https://api.whatsapp.com/send?text=${encodedMessage}`;
 
-  window.open(whatsappUrl, '_blank');
+  window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
 };
 
 export const sendPaymentReminderViaWhatsApp = (invoice: Invoice, client: Client | undefined, company: Company) => {
@@ -63,5 +63,5 @@ export const sendPaymentReminderViaWhatsApp = (invoice: Invoice, client: Client 
     ? `https://wa.me/${clientPhone}?text=${encodedMessage}`
     : `https://api.whatsapp.com/send?text=${encodedMessage}`;
 
-  window.open(whatsappUrl, '_blank');
+  window.open(whatsappUrl, '_blank', 'noopener,noreferrer');
 };

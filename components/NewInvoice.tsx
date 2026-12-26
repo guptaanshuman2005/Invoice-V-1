@@ -556,7 +556,7 @@ const NewInvoice: React.FC<NewInvoiceProps> = ({
         
         // Fallback to wa.me if file sharing is not supported or failed
         // We do this synchronously if navigator.share is missing to avoid popup blockers
-        window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank'); 
+        window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer'); 
         setActiveView(mode === 'quote' ? 'Quotations' : 'Invoices');
         clearEditingInvoice();
     };

@@ -1,4 +1,5 @@
 import express from "express";
+import crypto from "crypto";
 import { createServer as createViteServer } from "vite";
 import cors from "cors";
 import dotenv from "dotenv";
@@ -39,16 +40,21 @@ async function startServer() {
     allowedHeaders: ["Content-Type", "Authorization"],
   }));
 
-  // Use JSON parser for all routes
-  app.use(express.json());
+  // Use JSON parser with size limit & rawBody capture for Cashfree webhook HMAC verification
+  app.use(express.json({
+    limit: '100kb',
+    verify: (req: any, _res, buf) => {
+      req.rawBody = buf.toString('utf8');
+    }
+  }));
 
   // Apply rate limiting to all /api routes
   app.use("/api/", apiLimiter);
 
-  // Cashfree PG Configuration
-  const CASHFREE_APP_ID = process.env.VITE_CASHFREE_APP_ID || process.env.CASHFREE_APP_ID;
-  const CASHFREE_SECRET_KEY = process.env.VITE_CASHFREE_SECRET_KEY || process.env.CASHFREE_SECRET_KEY;
-  const CASHFREE_ENV = (process.env.VITE_CASHFREE_ENV || process.env.CASHFREE_ENV) === 'production' ? 'production' : 'sandbox';
+  // Cashfree PG Configuration (Never use VITE_ prefix for secret keys)
+  const CASHFREE_APP_ID = process.env.CASHFREE_APP_ID || process.env.VITE_CASHFREE_APP_ID;
+  const CASHFREE_SECRET_KEY = process.env.CASHFREE_SECRET_KEY;
+  const CASHFREE_ENV = (process.env.CASHFREE_ENV || process.env.VITE_CASHFREE_ENV) === 'production' ? 'production' : 'sandbox';
   const CASHFREE_BASE_URL = CASHFREE_ENV === 'production' ? 'https://api.cashfree.com/pg' : 'https://sandbox.cashfree.com/pg';
 
   // Cashfree: Create Order (S2S with 2026-01-01 API)
@@ -58,10 +64,14 @@ async function startServer() {
       if (!CASHFREE_APP_ID || !CASHFREE_SECRET_KEY) {
         return res.status(500).json({ error: "Cashfree credentials are not configured on server" });
       }
+      const parsedAmount = Number(order_amount);
+      if (!Number.isFinite(parsedAmount) || parsedAmount <= 0 || parsedAmount > 500000) {
+        return res.status(400).json({ error: "Invalid order_amount" });
+      }
 
       const payload = {
         order_id: order_id || `order_sub_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-        order_amount: Number(order_amount),
+        order_amount: parsedAmount,
         order_currency: "INR",
         customer_details: {
           customer_id: customer_details?.customer_id || "cust_guest",
@@ -103,11 +113,14 @@ async function startServer() {
   app.get("/api/cashfree/verify-order/:order_id", async (req, res) => {
     try {
       const { order_id } = req.params;
+      if (!/^[a-zA-Z0-9_-]{1,50}$/.test(order_id)) {
+        return res.status(400).json({ error: "Invalid order_id format" });
+      }
       if (!CASHFREE_APP_ID || !CASHFREE_SECRET_KEY) {
         return res.status(500).json({ error: "Cashfree credentials are not configured on server" });
       }
 
-      const cfRes = await fetch(`${CASHFREE_BASE_URL}/orders/${order_id}`, {
+      const cfRes = await fetch(`${CASHFREE_BASE_URL}/orders/${encodeURIComponent(order_id)}`, {
         method: "GET",
         headers: {
           "Content-Type": "application/json",
@@ -129,11 +142,33 @@ async function startServer() {
     }
   });
 
-  // Cashfree: Webhook Receiver
-  app.post("/api/cashfree/webhook", async (req, res) => {
+  // Cashfree: Webhook Receiver with HMAC-SHA256 signature verification
+  app.post("/api/cashfree/webhook", async (req: any, res) => {
     try {
+      if (!CASHFREE_SECRET_KEY) {
+        return res.status(500).json({ error: "Cashfree webhook secret not configured" });
+      }
+      const signature = req.headers['x-webhook-signature'] as string | undefined;
+      const timestamp = req.headers['x-webhook-timestamp'] as string | undefined;
+      const rawBody = req.rawBody || JSON.stringify(req.body || {});
+
+      if (!signature || !timestamp) {
+        return res.status(401).json({ error: "Missing Cashfree webhook signature headers" });
+      }
+
+      const expectedSig = crypto
+        .createHmac('sha256', CASHFREE_SECRET_KEY)
+        .update(`${timestamp}${rawBody}`)
+        .digest('base64');
+
+      const sigBuf = Buffer.from(signature, 'utf8');
+      const expBuf = Buffer.from(expectedSig, 'utf8');
+      if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+        return res.status(401).json({ error: "Invalid Cashfree webhook signature" });
+      }
+
       const webhookData = req.body;
-      console.log("[Cashfree Webhook]", webhookData?.type, webhookData?.data?.order?.order_id);
+      console.log("[Cashfree Webhook Verified]", webhookData?.type, webhookData?.data?.order?.order_id);
       return res.json({ status: "ok" });
     } catch (err: any) {
       return res.status(400).json({ error: err.message });

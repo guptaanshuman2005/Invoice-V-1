@@ -25,19 +25,27 @@ export const downloadCSV = (content: string, filename: string) => {
     }
 };
 
+/**
+ * Neutralize CSV formula injection (Excel DDE/macro injection) while preserving negative numbers.
+ */
+const sanitizeCsvCell = (raw: unknown): string => {
+    if (raw === null || raw === undefined) return '';
+    let str = String(raw);
+    if (/^[=+\-@\t\r]/.test(str) && !/^-\d+(\.\d+)?$/.test(str.trim())) {
+        str = `'${str}`;
+    }
+    return str.replace(/"/g, '""');
+};
+
 export const arrayToCSV = (data: any[], columns: { key: string, label: string, formatter?: (row: any) => string }[]): string => {
     if (!data || !data.length) return '';
     
     try {
-        const headerRow = columns.map(c => `"${c.label}"`).join(',');
+        const headerRow = columns.map(c => `"${sanitizeCsvCell(c.label)}"`).join(',');
         const rows = data.map(row => {
             return columns.map(c => {
-                let val = c.formatter ? c.formatter(row) : (row[c.key] || '');
-                if (val === null || val === undefined) val = '';
-                if (typeof val === 'string') {
-                    val = val.replace(/"/g, '""'); 
-                }
-                return `"${val}"`;
+                const val = c.formatter ? c.formatter(row) : (row[c.key] ?? '');
+                return `"${sanitizeCsvCell(val)}"`;
             }).join(',');
         });
         

@@ -4,9 +4,9 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
 function cashfreeDevPlugin(env: Record<string, string>): Plugin {
-  const appId = env.VITE_CASHFREE_APP_ID || env.CASHFREE_APP_ID;
-  const secretKey = env.VITE_CASHFREE_SECRET_KEY || env.CASHFREE_SECRET_KEY;
-  const isProd = (env.VITE_CASHFREE_ENV || env.CASHFREE_ENV) === 'production';
+  const appId = env.CASHFREE_APP_ID || env.VITE_CASHFREE_APP_ID;
+  const secretKey = env.CASHFREE_SECRET_KEY;
+  const isProd = (env.CASHFREE_ENV || env.VITE_CASHFREE_ENV) === 'production';
   const baseUrl = isProd ? 'https://api.cashfree.com/pg' : 'https://sandbox.cashfree.com/pg';
 
   return {
@@ -48,14 +48,19 @@ function cashfreeDevPlugin(env: Record<string, string>): Plugin {
         }
 
         if (req.method === 'GET' && url.startsWith('/api/cashfree/verify-order/')) {
-          const orderId = url.replace('/api/cashfree/verify-order/', '').split('?')[0];
+          const orderId = decodeURIComponent(url.replace('/api/cashfree/verify-order/', '').split('?')[0]);
+          if (!/^[a-zA-Z0-9_-]{1,50}$/.test(orderId)) {
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ error: 'Invalid order_id format' }));
+            return;
+          }
           try {
             if (!appId || !secretKey) {
               res.writeHead(500, { 'Content-Type': 'application/json' });
               res.end(JSON.stringify({ error: 'Cashfree credentials missing in .env.local' }));
               return;
             }
-            const cfRes = await fetch(`${baseUrl}/orders/${orderId}`, {
+            const cfRes = await fetch(`${baseUrl}/orders/${encodeURIComponent(orderId)}`, {
               method: 'GET',
               headers: {
                 'Content-Type': 'application/json',
@@ -88,10 +93,6 @@ export default defineConfig(({ mode }) => {
         host: '0.0.0.0',
       },
       plugins: [react(), tailwindcss(), cashfreeDevPlugin(env)],
-      define: {
-        'process.env.API_KEY': JSON.stringify(env.GEMINI_API_KEY),
-        'process.env.GEMINI_API_KEY': JSON.stringify(env.GEMINI_API_KEY),
-      },
       resolve: {
         alias: {
           '@': path.resolve(__dirname, '.'),

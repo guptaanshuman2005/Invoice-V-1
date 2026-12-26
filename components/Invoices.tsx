@@ -1075,7 +1075,7 @@ export const InvoiceView: React.FC<{
       
       // Fallback to wa.me if file sharing is not supported or failed
       // We do this synchronously if navigator.share is missing to avoid popup blockers
-      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank'); 
+      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer'); 
   };
 
   const num = invoice.invoiceNumber || (invoice as any).quotationNumber;

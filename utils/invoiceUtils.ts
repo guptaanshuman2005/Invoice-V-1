@@ -1,5 +1,18 @@
 import type { Company, Invoice, InvoicePayment, Client } from '../types';
 
+/**
+ * Safely escape HTML special characters to prevent XSS in printable HTML templates.
+ */
+export const escapeHtml = (value: string | number | null | undefined): string => {
+  if (value === null || value === undefined) return '';
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+};
+
 export interface InvoicePaymentSummary {
   totalPaid: number;
   balanceDue: number;
@@ -216,37 +229,37 @@ export const printPaymentReceipt = (
       <div class="receipt-card">
         <div class="header">
           <div>
-            <div class="brand">${company.details.name || 'Company Name'}</div>
-            <div class="sub-text">${company.details.address || ''} ${company.details.city || ''}</div>
-            <div class="sub-text">GSTIN: <strong>${company.details.gstin || 'N/A'}</strong> • Phone: ${company.details.phone || 'N/A'}</div>
+            <div class="brand">${escapeHtml(company.details.name || 'Company Name')}</div>
+            <div class="sub-text">${escapeHtml(company.details.address || '')} ${escapeHtml(company.details.city || '')}</div>
+            <div class="sub-text">GSTIN: <strong>${escapeHtml(company.details.gstin || 'N/A')}</strong> • Phone: ${escapeHtml(company.details.phone || 'N/A')}</div>
           </div>
           <div>
             <div class="badge-title">OFFICIAL PAYMENT RECEIPT</div>
-            <div class="voucher-num">${receiptNo}</div>
-            <div class="sub-text" style="text-align: right; margin-top: 2px;">Date: <strong>${payment.date}</strong></div>
+            <div class="voucher-num">${escapeHtml(receiptNo)}</div>
+            <div class="sub-text" style="text-align: right; margin-top: 2px;">Date: <strong>${escapeHtml(payment.date)}</strong></div>
           </div>
         </div>
 
         <div class="details-grid">
           <div>
             <div class="field-label">Received With Thanks From:</div>
-            <div class="field-val" style="font-size: 15px;">${targetClient.name}</div>
-            ${targetClient.phone ? `<div class="sub-text">Phone: ${targetClient.phone}</div>` : ''}
-            ${targetClient.gstin ? `<div class="sub-text">GSTIN: ${targetClient.gstin}</div>` : ''}
+            <div class="field-val" style="font-size: 15px;">${escapeHtml(targetClient.name)}</div>
+            ${targetClient.phone ? `<div class="sub-text">Phone: ${escapeHtml(targetClient.phone)}</div>` : ''}
+            ${targetClient.gstin ? `<div class="sub-text">GSTIN: ${escapeHtml(targetClient.gstin)}</div>` : ''}
           </div>
           <div>
             <div class="field-label">Against Tax Invoice:</div>
-            <div class="field-val">#${invoice.invoiceNumber}</div>
-            <div class="sub-text">Issue Date: ${invoice.issueDate}</div>
-            <div class="sub-text">Payment Mode: <strong>${payment.mode}</strong></div>
-            ${payment.referenceNo ? `<div class="sub-text">Reference / UTR #: <strong>${payment.referenceNo}</strong></div>` : ''}
+            <div class="field-val">#${escapeHtml(invoice.invoiceNumber)}</div>
+            <div class="sub-text">Issue Date: ${escapeHtml(invoice.issueDate)}</div>
+            <div class="sub-text">Payment Mode: <strong>${escapeHtml(payment.mode)}</strong></div>
+            ${payment.referenceNo ? `<div class="sub-text">Reference / UTR #: <strong>${escapeHtml(payment.referenceNo)}</strong></div>` : ''}
           </div>
         </div>
 
         <div class="amount-banner">
           <div class="amount-label">Amount Received (In Words & Figures)</div>
           <div class="amount-val">₹${Number(payment.amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
-          ${payment.notes ? `<div class="sub-text" style="margin-top: 6px;">Note: "${payment.notes}"</div>` : ''}
+          ${payment.notes ? `<div class="sub-text" style="margin-top: 6px;">Note: "${escapeHtml(payment.notes)}"</div>` : ''}
         </div>
 
         <table class="table">
@@ -262,7 +275,7 @@ export const printPaymentReceipt = (
               <td style="text-align: right; font-weight: bold; font-family: monospace;">₹${invoice.grandTotal.toFixed(2)}</td>
             </tr>
             <tr>
-              <td>This Receipt (${payment.mode} ${payment.referenceNo ? `• Ref: ${payment.referenceNo}` : ''})</td>
+              <td>This Receipt (${escapeHtml(payment.mode)} ${payment.referenceNo ? `• Ref: ${escapeHtml(payment.referenceNo)}` : ''})</td>
               <td style="text-align: right; font-weight: bold; font-family: monospace; color: #15803d;">+ ₹${Number(payment.amount).toFixed(2)}</td>
             </tr>
             <tr>
@@ -285,7 +298,7 @@ export const printPaymentReceipt = (
           </div>
           <div class="sign-box">
             <div class="sign-line"></div>
-            <div class="sign-text">For ${company.details.name || 'Authorized Signatory'}</div>
+            <div class="sign-text">For ${escapeHtml(company.details.name || 'Authorized Signatory')}</div>
           </div>
         </div>
       </div>
@@ -334,7 +347,7 @@ export const sharePaymentReceiptWhatsApp = (
     ? `https://wa.me/${phoneParam}?text=${encodeURIComponent(message)}`
     : `https://api.whatsapp.com/send?text=${encodeURIComponent(message)}`;
 
-  window.open(url, '_blank');
+  window.open(url, '_blank', 'noopener,noreferrer');
 };
 
 /**
@@ -361,11 +374,11 @@ export const printAllReceiptsSummary = (
     return `
       <tr>
         <td style="text-align: center; font-weight: bold; color: #64748b;">${idx + 1}</td>
-        <td style="font-family: monospace; font-weight: bold; color: #4338ca;">${voucherNo}</td>
-        <td>${p.date}</td>
-        <td><span style="background: #eef2ff; color: #4338ca; padding: 2px 6px; border-radius: 4px; font-weight: 700; font-size: 11px;">${p.mode}</span></td>
-        <td style="font-family: monospace; color: #475569;">${p.referenceNo || '—'}</td>
-        <td style="color: #64748b; font-style: italic;">${p.notes || '—'}</td>
+        <td style="font-family: monospace; font-weight: bold; color: #4338ca;">${escapeHtml(voucherNo)}</td>
+        <td>${escapeHtml(p.date)}</td>
+        <td><span style="background: #eef2ff; color: #4338ca; padding: 2px 6px; border-radius: 4px; font-weight: 700; font-size: 11px;">${escapeHtml(p.mode)}</span></td>
+        <td style="font-family: monospace; color: #475569;">${escapeHtml(p.referenceNo || '—')}</td>
+        <td style="color: #64748b; font-style: italic;">${escapeHtml(p.notes || '—')}</td>
         <td style="text-align: right; font-weight: bold; font-family: monospace; color: #166534;">₹${Number(p.amount).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
       </tr>
     `;
@@ -525,13 +538,13 @@ export const printAllReceiptsSummary = (
       <div class="statement-card">
         <div class="header">
           <div>
-            <div class="brand">${company.details.name || 'Company Name'}</div>
-            <div class="sub-text">${company.details.address || ''} ${company.details.city || ''}</div>
-            <div class="sub-text">GSTIN: <strong>${company.details.gstin || 'N/A'}</strong> • Phone: ${company.details.phone || 'N/A'}</div>
+            <div class="brand">${escapeHtml(company.details.name || 'Company Name')}</div>
+            <div class="sub-text">${escapeHtml(company.details.address || '')} ${escapeHtml(company.details.city || '')}</div>
+            <div class="sub-text">GSTIN: <strong>${escapeHtml(company.details.gstin || 'N/A')}</strong> • Phone: ${escapeHtml(company.details.phone || 'N/A')}</div>
           </div>
           <div>
             <div class="badge-title">PAYMENT RECEIPTS STATEMENT</div>
-            <div class="voucher-num">${statementNo}</div>
+            <div class="voucher-num">${escapeHtml(statementNo)}</div>
             <div class="sub-text" style="text-align: right; margin-top: 2px;">Statement Date: <strong>${new Date().toISOString().split('T')[0]}</strong></div>
           </div>
         </div>
@@ -539,16 +552,16 @@ export const printAllReceiptsSummary = (
         <div class="details-grid">
           <div>
             <div class="field-label">Client / Billed To:</div>
-            <div class="field-val" style="font-size: 15px;">${targetClient.name}</div>
-            ${targetClient.phone ? `<div class="sub-text">Phone: ${targetClient.phone}</div>` : ''}
-            ${targetClient.gstin ? `<div class="sub-text">GSTIN: ${targetClient.gstin}</div>` : ''}
+            <div class="field-val" style="font-size: 15px;">${escapeHtml(targetClient.name)}</div>
+            ${targetClient.phone ? `<div class="sub-text">Phone: ${escapeHtml(targetClient.phone)}</div>` : ''}
+            ${targetClient.gstin ? `<div class="sub-text">GSTIN: ${escapeHtml(targetClient.gstin)}</div>` : ''}
           </div>
           <div>
             <div class="field-label">Against Tax Invoice:</div>
-            <div class="field-val">#${invoice.invoiceNumber}</div>
-            <div class="sub-text">Issue Date: ${invoice.issueDate}</div>
+            <div class="field-val">#${escapeHtml(invoice.invoiceNumber)}</div>
+            <div class="sub-text">Issue Date: ${escapeHtml(invoice.issueDate)}</div>
             <div class="sub-text">Invoice Value: <strong>₹${invoice.grandTotal.toFixed(2)}</strong></div>
-            <div class="sub-text">Settlement Status: <strong style="color: ${paymentSummary.balanceDue === 0 ? '#166534' : '#b45309'};">${paymentSummary.status}</strong></div>
+            <div class="sub-text">Settlement Status: <strong style="color: ${paymentSummary.balanceDue === 0 ? '#166534' : '#b45309'};">${escapeHtml(paymentSummary.status)}</strong></div>
           </div>
         </div>
 
@@ -597,7 +610,7 @@ export const printAllReceiptsSummary = (
           </div>
           <div class="sign-box">
             <div class="sign-line"></div>
-            <div class="sign-text">For ${company.details.name || 'Authorized Signatory'}</div>
+            <div class="sign-text">For ${escapeHtml(company.details.name || 'Authorized Signatory')}</div>
           </div>
         </div>
       </div>
@@ -648,5 +661,5 @@ export const shareAllReceiptsWhatsApp = (
     ? `https://wa.me/${phoneParam}?text=${encodeURIComponent(message)}`
     : `https://api.whatsapp.com/send?text=${encodeURIComponent(message)}`;
 
-  window.open(url, '_blank');
+  window.open(url, '_blank', 'noopener,noreferrer');
 };
