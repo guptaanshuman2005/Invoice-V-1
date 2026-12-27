@@ -8,7 +8,7 @@ import { INDIAN_STATES } from '../constants';
 import { InvoiceView } from './Invoices';
 import { RecordPaymentModal } from './RecordPaymentModal';
 import { validateEmail, validateRequired, validateGstin, fetchLocationByPincode } from '../utils/validation';
-import { arrayToCSV, downloadCSV } from '../utils/csvExport';
+import { arrayToCSV, downloadCSV, sanitizeCsvCell } from '../utils/csvExport';
 import { escapeHtml } from '../utils/invoiceUtils';
 import { Clock, IndianRupee, CheckCircle, FileText, Eye, Edit, Mail, Trash2, AlertCircle, Search, Plus, Download, Upload, X, Maximize2, Minimize2, ArrowLeft, Printer, Share2, Calendar, MessageCircle, FileSpreadsheet, CreditCard } from 'lucide-react';
 import { trackEvent } from '../utils/analytics';
@@ -533,7 +533,7 @@ const ClientHistoryPanel: React.FC<ClientHistoryPanelProps> = ({
         lines.push(['Total Transactions', '', '', ledgerData.totalDebit.toFixed(2), ledgerData.totalCredit.toFixed(2), '']);
         lines.push(['Closing Balance', `As on ${ledgerEndDate}`, '', '', '', ledgerData.closingBalance.toFixed(2)]);
 
-        const csvString = lines.map(l => l.map(c => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+        const csvString = lines.map(l => l.map(c => `"${sanitizeCsvCell(c)}"`).join(',')).join('\n');
         const filename = `Statement_${client.name.replace(/\s+/g, '_')}_${ledgerStartDate}_to_${ledgerEndDate}.csv`;
         downloadCSV(csvString, filename);
         toast.success(`Ledger statement exported (${filename})`);
@@ -545,6 +545,7 @@ const ClientHistoryPanel: React.FC<ClientHistoryPanelProps> = ({
             window.print();
             return;
         }
+        printWindow.opener = null;
 
         const rowsHtml = ledgerData.rows.map(r => `
             <tr>

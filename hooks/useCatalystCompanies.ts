@@ -43,25 +43,15 @@ function loadCachedCompanies(storageKey: string, userId?: string): Company[] {
     const cached = localStorage.getItem(storageKey);
     let parsed: Company[] = cached ? parseJSON<Company[]>(cached, []) : [];
 
-    // One-time adoption of legacy single-user/guest keys when signed-in user has no cached companies yet
+    // One-time adoption strictly scoped to THIS user's own legacy key (never adopt unscoped/guest keys on shared browsers)
     if (!Array.isArray(parsed) || parsed.length === 0) {
       const legacySingle = localStorage.getItem(`invoicepro_saved_company_${userId}`);
-      const legacyList = localStorage.getItem('invoicepro_companies');
-      const guestList = localStorage.getItem('invoicepro_companies_guest');
-
-      let adopted: Company[] = [];
       if (legacySingle) {
         const single = parseJSON<Company | null>(legacySingle, null);
-        if (single && single.id && single.details) adopted = [single];
-      } else if (legacyList) {
-        adopted = parseJSON<Company[]>(legacyList, []);
-      } else if (guestList) {
-        adopted = parseJSON<Company[]>(guestList, []);
-      }
-
-      if (adopted.length > 0) {
-        parsed = adopted.map((c) => ({ ...c, ownerId: userId }));
-        localStorage.setItem(storageKey, JSON.stringify(parsed));
+        if (single && single.id && single.details && (!single.ownerId || single.ownerId === userId)) {
+          parsed = [{ ...single, ownerId: userId }];
+          localStorage.setItem(storageKey, JSON.stringify(parsed));
+        }
       }
     }
 

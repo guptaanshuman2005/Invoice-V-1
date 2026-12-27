@@ -1,6 +1,8 @@
 
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { LazyPDFDownloadButton } from './common/LazyPDF';
+import { QRCodeSVG } from 'qrcode.react';
+import { buildSafeUpiUrl } from '../utils/upi';
 import type { Invoice, Company, BankAccount, RecurringInvoice, RecurringFrequency, InvoiceItem, InvoicePayment } from '../types';
 import Button from './common/Button';
 import Input from './common/Input';
@@ -803,14 +805,7 @@ const CustomInvoiceContent: React.FC<{ invoice: Invoice, company: Company, docum
     const logoPosition = company.details?.logoPosition || 'Left';
     const accentStyle = company.details?.accentStyle || 'Line';
 
-    let upiUrl = '';
-    if (selectedBankAccount) {
-        const payeeName = encodeURIComponent(company.details?.name || 'InvoicePay');
-        const upiAddress = `${selectedBankAccount.accountNumber}@${selectedBankAccount.ifsc}.ifsc.npci`;
-        const amount = invoice.grandTotal.toFixed(2);
-        upiUrl = `upi://pay?pa=${upiAddress}&pn=${payeeName}&am=${amount}&cu=INR`;
-    }
-    const qrCodeUrl = upiUrl ? `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(upiUrl)}` : '';
+    const upiUrl = buildSafeUpiUrl(selectedBankAccount, company.details?.name, invoice.grandTotal);
 
     return (
         <div 
@@ -916,9 +911,9 @@ const CustomInvoiceContent: React.FC<{ invoice: Invoice, company: Company, docum
                             <p className="text-xs text-slate-600">IFSC: {selectedBankAccount.ifsc}</p>
                         </div>
                     )}
-                    {showQr && qrCodeUrl && (
+                    {showQr && upiUrl && (
                         <div className="flex items-center gap-3 bg-slate-50 p-3 rounded-xl border border-slate-100 w-fit">
-                            <img src={qrCodeUrl} alt="UPI QR" className="w-16 h-16 rounded" />
+                            <QRCodeSVG value={upiUrl} size={64} level="M" className="rounded bg-white p-0.5" />
                             <div>
                                 <p className="text-xs font-bold text-slate-800">Scan & Pay</p>
                                 <p className="text-[10px] text-slate-500">Pay via any UPI App</p>

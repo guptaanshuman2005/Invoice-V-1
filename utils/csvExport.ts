@@ -27,11 +27,13 @@ export const downloadCSV = (content: string, filename: string) => {
 
 /**
  * Neutralize CSV formula injection (Excel DDE/macro injection) while preserving negative numbers.
+ * Also guards leading whitespace / newline before formula trigger characters.
  */
-const sanitizeCsvCell = (raw: unknown): string => {
+export const sanitizeCsvCell = (raw: unknown): string => {
     if (raw === null || raw === undefined) return '';
     let str = String(raw);
-    if (/^[=+\-@\t\r]/.test(str) && !/^-\d+(\.\d+)?$/.test(str.trim())) {
+    const trimmedStart = str.trimStart();
+    if ((/^[=+\-@\t\r\n]/.test(str) || /^[=+\-@]/.test(trimmedStart)) && !/^-\d+(\.\d+)?$/.test(str.trim())) {
         str = `'${str}`;
     }
     return str.replace(/"/g, '""');
@@ -219,7 +221,7 @@ export const generateGSTR1CSV = (invoices: Invoice[], company: Company) => {
             ]);
         });
 
-        return rows.map(r => r.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(',')).join('\n');
+        return rows.map(r => r.map(cell => `"${sanitizeCsvCell(cell)}"`).join(',')).join('\n');
     } catch (error) {
         console.error("Error generating GSTR-1 CSV:", error);
         return '';
@@ -288,7 +290,7 @@ export const generateGSTR3BCSV = (invoices: Invoice[], company: Company) => {
             });
         }
 
-        return rows.map(r => r.map(cell => `"${String(cell).replace(/"/g, '""')}"`).join(',')).join('\n');
+        return rows.map(r => r.map(cell => `"${sanitizeCsvCell(cell)}"`).join(',')).join('\n');
     } catch (error) {
         console.error("Error generating GSTR-3B CSV:", error);
         return '';

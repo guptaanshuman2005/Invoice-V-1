@@ -72,6 +72,7 @@ export const printPaymentReceipt = (
     window.print();
     return;
   }
+  printWindow.opener = null;
 
   const receiptNo = `REC-${invoice.invoiceNumber}-${(payment.id || Date.now().toString()).slice(-4).toUpperCase()}`;
   const paymentSummary = getInvoicePaymentSummary(invoice);
@@ -82,7 +83,7 @@ export const printPaymentReceipt = (
     <html>
     <head>
       <meta charset="utf-8" />
-      <title>Payment Receipt - ${receiptNo}</title>
+      <title>Payment Receipt - ${escapeHtml(receiptNo)}</title>
       <style>
         body {
           font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -363,6 +364,7 @@ export const printAllReceiptsSummary = (
     window.print();
     return;
   }
+  printWindow.opener = null;
 
   const statementNo = `STMT-${invoice.invoiceNumber}-${Date.now().toString().slice(-4)}`;
   const paymentSummary = getInvoicePaymentSummary(invoice);
@@ -389,7 +391,7 @@ export const printAllReceiptsSummary = (
     <html>
     <head>
       <meta charset="utf-8" />
-      <title>Payment Receipts Statement - ${statementNo}</title>
+      <title>Payment Receipts Statement - ${escapeHtml(statementNo)}</title>
       <style>
         body {
           font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;

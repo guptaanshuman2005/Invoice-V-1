@@ -4,6 +4,7 @@ import type { User } from '../types';
 import Input from './common/Input';
 import Button from './common/Button';
 import { validateRequired, validateEmail, validatePasswordStrength } from '../utils/validation';
+import { updateFirebaseUserProfile, updateFirebasePassword } from '../utils/firebaseAuth';
 
 interface UserProfileProps {
     user: User;
@@ -14,41 +15,59 @@ interface UserProfileProps {
 const UserProfile: React.FC<UserProfileProps> = ({ user, onUpdateProfile, onClose }) => {
     const [name, setName] = useState(user.name || '');
     const [email, setEmail] = useState(user.email);
+    const [currentPassword, setCurrentPassword] = useState('');
     const [newPassword, setNewPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
+    const [isSaving, setIsSaving] = useState(false);
     
     const [error, setError] = useState<string | null>(null);
     const [success, setSuccess] = useState<string | null>(null);
 
-    const handleSave = () => {
+    const handleSave = async () => {
         setError(null);
         setSuccess(null);
 
-        // Validation
         const nameError = validateRequired(name);
         if (nameError) { setError("Name is required."); return; }
         
         const emailError = validateEmail(email);
         if (emailError) { setError(emailError); return; }
 
-        let passwordHash = user.passwordHash;
         if (newPassword) {
+            if (!currentPassword) { setError("Please enter your current password."); return; }
             const passError = validatePasswordStrength(newPassword);
             if (passError) { setError(passError); return; }
             if (newPassword !== confirmPassword) { setError("Passwords do not match."); return; }
-            
-            // Simple hash for demo - reuse logic from App
-            let h = 0;
-            for(let i = 0; i < newPassword.length; i++) h = Math.imul(31, h) + newPassword.charCodeAt(i) | 0;
-            passwordHash = h.toString();
         }
 
-        onUpdateProfile({ ...user, name, email, passwordHash });
-        setSuccess("Profile updated successfully!");
-        setTimeout(() => {
-            setSuccess(null);
-            onClose();
-        }, 1500);
+        setIsSaving(true);
+        try {
+            const profileRes = await updateFirebaseUserProfile(name);
+            if (!profileRes.success) {
+                setError(profileRes.error || 'Could not update profile.');
+                return;
+            }
+
+            if (newPassword) {
+                const pwdRes = await updateFirebasePassword(currentPassword, newPassword);
+                if (!pwdRes.success) {
+                    setError(pwdRes.error || 'Could not update password.');
+                    return;
+                }
+            }
+
+            onUpdateProfile({ ...user, name: name.trim(), email, passwordHash: '' });
+            setCurrentPassword('');
+            setNewPassword('');
+            setConfirmPassword('');
+            setSuccess(newPassword ? "Profile and password updated!" : "Profile updated successfully!");
+            setTimeout(() => {
+                setSuccess(null);
+                onClose();
+            }, 1500);
+        } finally {
+            setIsSaving(false);
+        }
     };
 
     return (
@@ -70,9 +89,12 @@ const UserProfile: React.FC<UserProfileProps> = ({ user, onUpdateProfile, onClos
                 <div className="pt-4 border-t border-slate-200 dark:border-slate-700">
                     <h3 className="text-sm font-semibold text-slate-900 dark:text-white mb-3">Change Password</h3>
                     <div className="space-y-4">
-                        <Input label="New Password" type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="Leave blank to keep current" />
+                        <Input label="New Password" type="password" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="Leave blank to keep current" autoComplete="new-password" />
                         {newPassword && (
-                            <Input label="Confirm New Password" type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} />
+                            <>
+                                <Input label="Confirm New Password" type="password" value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} autoComplete="new-password" />
+                                <Input label="Current Password" type="password" value={currentPassword} onChange={e => setCurrentPassword(e.target.value)} placeholder="Required to confirm password change" autoComplete="current-password" />
+                            </>
                         )}
                     </div>
                 </div>
@@ -82,8 +104,8 @@ const UserProfile: React.FC<UserProfileProps> = ({ user, onUpdateProfile, onClos
             {success && <div className="p-3 bg-green-50 dark:bg-green-900/20 text-green-600 dark:text-green-400 text-sm rounded-lg">{success}</div>}
 
             <div className="flex justify-end gap-3 pt-2">
-                <Button variant="secondary" onClick={onClose}>Cancel</Button>
-                <Button onClick={handleSave}>Save Changes</Button>
+                <Button variant="secondary" onClick={onClose} disabled={isSaving}>Cancel</Button>
+                <Button onClick={() => void handleSave()} disabled={isSaving}>{isSaving ? 'Saving...' : 'Save Changes'}</Button>
             </div>
         </div>
     );

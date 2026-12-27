@@ -1,6 +1,7 @@
 import React from 'react';
 import { Document, Page, Text, View, StyleSheet, Image } from '@react-pdf/renderer';
 import type { Invoice, Company } from '../types';
+import { buildSafeUpiUrl } from '../utils/upi';
 
 const commonStyles = StyleSheet.create({
   page: { padding: 40, fontFamily: 'Helvetica', fontSize: 10, backgroundColor: '#ffffff' },
@@ -526,16 +527,11 @@ const CustomInvoicePDF: React.FC<InvoicePDFProps> = ({ invoice, company, documen
   const tablePadding = company.details?.tablePadding || 'Normal';
   const accentStyle = company.details?.accentStyle || 'Line';
 
-  // Construct standard UPI Pay link
-  let upiUrl = '';
-  if (selectedBankAccount) {
-    const payeeName = encodeURIComponent(company.details?.name || 'InvoicePay');
-    const upiAddress = `${selectedBankAccount.accountNumber}@${selectedBankAccount.ifsc}.ifsc.npci`;
-    const amount = invoice.grandTotal.toFixed(2);
-    upiUrl = `upi://pay?pa=${upiAddress}&pn=${payeeName}&am=${amount}&cu=INR`;
-  }
-
-  const qrCodeUrl = upiUrl ? `https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(upiUrl)}` : '';
+  // Construct safe UPI Pay link locally (never send merchant bank details to third-party QR APIs)
+  const upiUrl = buildSafeUpiUrl(selectedBankAccount, company.details?.name, invoice.grandTotal);
+  const upiIdText = company.details?.upiId && /^[\w.-]{2,64}@[\w.-]{2,32}$/.test(company.details.upiId.trim())
+    ? company.details.upiId.trim()
+    : '';
 
   const col1Width = '5%';
   const col2Width = showHsn ? (showDiscount ? '30%' : '35%') : (showDiscount ? '40%' : '45%');
@@ -650,10 +646,12 @@ const CustomInvoicePDF: React.FC<InvoicePDFProps> = ({ invoice, company, documen
                   <Text style={{ fontSize: 8, color: '#64748b' }}>IFSC: {selectedBankAccount.ifsc}</Text>
                 </View>
               )}
-              {showQr && qrCodeUrl && (
-                <View style={{ alignItems: 'center', padding: 6, borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 6, backgroundColor: '#ffffff' }}>
-                  <Image src={qrCodeUrl} style={{ width: 60, height: 60 }} />
-                  <Text style={{ fontSize: 6, color: '#64748b', marginTop: 3, fontWeight: 'bold' }}>Scan to Pay via UPI</Text>
+              {showQr && (upiIdText || upiUrl) && (
+                <View style={{ alignItems: 'center', justifyContent: 'center', padding: 8, borderWidth: 1, borderColor: '#e2e8f0', borderRadius: 6, backgroundColor: '#f8fafc', maxWidth: 120 }}>
+                  <Text style={{ fontSize: 6.5, color: '#4f46e5', fontWeight: 'bold', textTransform: 'uppercase', marginBottom: 2 }}>UPI Payment</Text>
+                  <Text style={{ fontSize: 7, color: '#0f172a', textAlign: 'center' }}>
+                    {upiIdText || `${selectedBankAccount?.accountNumber}@${selectedBankAccount?.ifsc}`}
+                  </Text>
                 </View>
               )}
             </View>

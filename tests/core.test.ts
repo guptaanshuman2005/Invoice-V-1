@@ -9,6 +9,8 @@ import {
 } from '../utils/validation';
 import { checkInvoiceQuota, getSubscriptionDisplay, getFinancialYear } from '../utils/subscriptionUtils';
 import { escapeHtml, getInvoicePaymentSummary } from '../utils/invoiceUtils';
+import { sanitizeCsvCell } from '../utils/csvExport';
+import { buildSafeUpiUrl } from '../utils/upi';
 import type { Company, Invoice } from '../types';
 
 function makeCompany(overrides: Partial<Company> = {}): Company {
@@ -195,5 +197,21 @@ describe('HTML Escaping & Partial Payment Summary', () => {
     assert.equal(paid.balanceDue, 0);
     assert.equal(paid.status, 'Paid');
     assert.equal(paid.progressPercentage, 100);
+  });
+
+  it('neutralizes CSV formula injection while preserving negative numbers', () => {
+    assert.equal(sanitizeCsvCell('=cmd|"/C calc"!A0'), "'=cmd|\"\"/C calc\"\"!A0");
+    assert.equal(sanitizeCsvCell('  +SUM(A1:A2)'), "'  +SUM(A1:A2)");
+    assert.equal(sanitizeCsvCell('\n@HYPERLINK("http://x")'), "'\n@HYPERLINK(\"\"http://x\"\")");
+    assert.equal(sanitizeCsvCell('-42.50'), '-42.50');
+  });
+
+  it('validates and URI-encodes UPI payment links without leaking invalid input', () => {
+    const valid = buildSafeUpiUrl({ accountNumber: '502000123456', ifsc: 'HDFC0001234' }, 'Acme & Co', 1180);
+    assert.ok(valid.startsWith('upi://pay?pa=502000123456%40HDFC0001234.ifsc.npci'));
+    assert.ok(valid.includes('pn=Acme%20%26%20Co'));
+    assert.ok(valid.includes('am=1180.00'));
+    assert.equal(buildSafeUpiUrl({ accountNumber: '123&am=1', ifsc: 'HDFC0001234' }, 'Acme', 1180), '');
+    assert.equal(buildSafeUpiUrl({ accountNumber: '502000123456', ifsc: 'INVALID' }, 'Acme', 1180), '');
   });
 });

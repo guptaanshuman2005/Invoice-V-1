@@ -23,13 +23,8 @@ const CompanyManager: React.FC<CompanyManagerProps> = ({ onAddCompany, onLogout 
     const [step, setStep] = useState(1);
     const [details, setDetails] = useState<CompanyDetails>(() => {
         try {
-            const draft = localStorage.getItem('invoicepro_draft_company');
+            const draft = sessionStorage.getItem('invoicepro_draft_company');
             if (draft) return JSON.parse(draft);
-            const savedGuest = localStorage.getItem('invoicepro_companies_guest');
-            if (savedGuest) {
-                const parsed = JSON.parse(savedGuest);
-                if (parsed.length > 0 && parsed[0].details) return parsed[0].details;
-            }
         } catch {}
         return {
             name: '', gstin: '', pan: '', phone: '', email: '', website: '',
@@ -44,10 +39,10 @@ const CompanyManager: React.FC<CompanyManagerProps> = ({ onAddCompany, onLogout 
     const [isPincodeLoading, setIsPincodeLoading] = useState(false);
     const [previewTemplate, setPreviewTemplate] = useState<string | null>(null);
 
-    // Auto-save draft changes to prevent data loss on accidental navigation or refresh
+    // Auto-save onboarding draft in sessionStorage (isolated to current tab/session)
     useEffect(() => {
         if (details.name || details.phone || details.email || details.address) {
-            localStorage.setItem('invoicepro_draft_company', JSON.stringify(details));
+            sessionStorage.setItem('invoicepro_draft_company', JSON.stringify(details));
         }
     }, [details]);
 

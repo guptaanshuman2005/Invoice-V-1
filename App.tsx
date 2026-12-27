@@ -39,12 +39,6 @@ import { toast } from 'sonner';
 import { checkInvoiceQuota } from './utils/subscriptionUtils';
 import { verifyCashfreeOrder, activateServerSubscription, ALL_PLANS, CashfreePlanId } from './utils/cashfree';
 
-const simpleHash = (s: string) => {
-    let h = 0;
-    for(let i = 0; i < s.length; i++) h = Math.imul(31, h) + s.charCodeAt(i) | 0;
-    return h.toString();
-};
-
 const emptyCompanyDetails: CompanyDetails = { 
     logo: '', name: '', gstin: '', pan: '', phone: '', email: '', website: '',
     address: '', city: '', state: '', zip: '', udyam: '', signature: '',
@@ -170,16 +164,20 @@ const App: React.FC = () => {
   }, [currentUser, isDemoMode]);
 
   const userCompanies = useMemo(() => {
+    if (currentUser) {
+      const list = companies.filter(c => c.ownerId === currentUser.id);
+      return list;
+    }
     if (isDemoMode) return [demoCompany];
-    if (!currentUser) return [];
-    const list = companies.filter(c => !c.ownerId || c.ownerId === currentUser.id || c.ownerId === 'default' || c.ownerId === 'guest');
-    return list.map(c => ({ ...c, ownerId: currentUser.id }));
+    return [];
   }, [isDemoMode, demoCompany, companies, currentUser]);
 
   const activeCompany = useMemo(() => {
+    if (currentUser) {
+      return userCompanies.find(c => c.id === activeCompanyId) || userCompanies[0] || null;
+    }
     if (isDemoMode) return demoCompany;
-    if (!currentUser) return null;
-    return userCompanies.find(c => c.id === activeCompanyId) || userCompanies[0] || null;
+    return null;
   }, [isDemoMode, demoCompany, userCompanies, activeCompanyId, currentUser]);
 
   useEffect(() => {
@@ -495,8 +493,19 @@ const App: React.FC = () => {
       }
   }, [activeCompany?.id, activeCompany?.details.nextInvoiceNumber, activeView]);
 
+  // Ensure authenticated sessions never get stuck behind a stale Demo Mode flag
+  useEffect(() => {
+    if (currentUser && isDemoMode) {
+      setIsDemoMode(false);
+      sessionStorage.removeItem('isDemoMode');
+      sessionStorage.removeItem('demoCompanyData');
+    }
+  }, [currentUser, isDemoMode]);
+
   // --- Auth Handlers ---
   const handleLogout = async () => {
+      const outgoingUid = currentUser?.id;
+      const outgoingCompanyId = activeCompany?.id;
       try {
           await signOutFirebase();
       } catch (err) {
@@ -504,7 +513,28 @@ const App: React.FC = () => {
       } finally {
           setCurrentUser(null);
           setActiveCompanyId(null);
+          setIsDemoMode(false);
+          setDraftInvoice(emptyDraftInvoice);
+          setInvoiceToEdit(null);
+          setGlobalSearchQuery('');
+          setActiveSearchQuery('');
+          setPaymentConfirmation(null);
           sessionStorage.removeItem('activeCompanyId');
+          sessionStorage.removeItem('activeView');
+          sessionStorage.removeItem('isDemoMode');
+          sessionStorage.removeItem('demoCompanyData');
+          sessionStorage.removeItem('invoicepro_draft_company');
+          try {
+              localStorage.removeItem('invoicepro_draft_company');
+              if (outgoingCompanyId) {
+                  localStorage.removeItem(`invoice_draft_${outgoingCompanyId}`);
+              }
+              if (outgoingUid) {
+                  localStorage.removeItem(`invoicepro_companies_${outgoingUid}`);
+                  localStorage.removeItem(`invoicepro_saved_company_${outgoingUid}`);
+                  localStorage.removeItem(`invoicepro_active_company_${outgoingUid}`);
+              }
+          } catch {}
       }
   };
   

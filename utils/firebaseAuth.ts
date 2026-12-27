@@ -11,6 +11,9 @@ import {
   signOut,
   sendPasswordResetEmail,
   updateProfile,
+  updatePassword,
+  reauthenticateWithCredential,
+  EmailAuthProvider,
   onAuthStateChanged,
   GoogleAuthProvider,
   signInWithPopup,
@@ -277,6 +280,66 @@ export async function getFirebaseIdToken(forceRefresh = false): Promise<string |
 }
 
 /**
+ * Update the signed-in Firebase user's display name.
+ */
+export async function updateFirebaseUserProfile(name: string): Promise<{ success: boolean; error: string | null }> {
+  const cleanName = name.trim();
+  if (!cleanName) return { success: false, error: 'Name is required.' };
+  if (!isFirebaseConfigured || !auth.currentUser) {
+    return { success: false, error: 'Please sign in again to update your profile.' };
+  }
+  try {
+    await updateProfile(auth.currentUser, { displayName: cleanName });
+    const mapped = mapFirebaseUser(auth.currentUser);
+    sessionStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(mapped));
+    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(mapped));
+    return { success: true, error: null };
+  } catch (err: any) {
+    return { success: false, error: err?.message || 'Could not update profile.' };
+  }
+}
+
+/**
+ * Re-authenticate and update password via Firebase Auth.
+ */
+export async function updateFirebasePassword(
+  currentPassword: string,
+  newPassword: string
+): Promise<{ success: boolean; error: string | null }> {
+  if (!isFirebaseConfigured || !auth.currentUser) {
+    return { success: false, error: 'Please sign in again to change your password.' };
+  }
+  const user = auth.currentUser;
+  const usesPasswordProvider = user.providerData.some((p) => p.providerId === 'password');
+  if (!usesPasswordProvider || !user.email) {
+    return {
+      success: false,
+      error: 'Password changes are managed by your Google account (you signed in with Google).',
+    };
+  }
+  if (!currentPassword) {
+    return { success: false, error: 'Please enter your current password to verify your identity.' };
+  }
+  try {
+    const credential = EmailAuthProvider.credential(user.email, currentPassword);
+    await reauthenticateWithCredential(user, credential);
+    await updatePassword(user, newPassword);
+    return { success: true, error: null };
+  } catch (err: any) {
+    if (err?.code === 'auth/wrong-password' || err?.code === 'auth/invalid-credential') {
+      return { success: false, error: 'Current password is incorrect.' };
+    }
+    if (err?.code === 'auth/requires-recent-login') {
+      return { success: false, error: 'Please sign out and sign back in before changing your password.' };
+    }
+    if (err?.code === 'auth/weak-password') {
+      return { success: false, error: 'Please choose a stronger password.' };
+    }
+    return { success: false, error: err?.message || 'Could not update password.' };
+  }
+}
+
+/**
  * Subscribe to authentication state changes
  */
 export function onFirebaseAuthStateChange(callback: AuthListener): () => void {
@@ -291,10 +354,10 @@ export function onFirebaseAuthStateChange(callback: AuthListener): () => void {
         localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(user));
         callback(user);
       } else {
-        const saved = sessionStorage.getItem(AUTH_STORAGE_KEY);
-        if (!saved) {
-          callback(null);
-        }
+        // Firebase is the single source of truth — always clear cached session on sign-out/revocation
+        sessionStorage.removeItem(AUTH_STORAGE_KEY);
+        localStorage.removeItem(AUTH_STORAGE_KEY);
+        callback(null);
       }
     });
   }
