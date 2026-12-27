@@ -6,7 +6,6 @@ const BYPASS_HOSTS = [
   'zohocdn.com',
   'zohomcp.in',
   'zohostratus.in',
-  'supabase.co',
   'googletagmanager.com',
   'google-analytics.com',
   'analytics.google.com',
