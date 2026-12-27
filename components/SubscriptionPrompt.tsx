@@ -83,8 +83,8 @@ const SubscriptionPrompt: React.FC<SubscriptionPromptProps> = ({
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title="Plans & Invoice Volumes">
-      <div className="p-6 max-w-5xl w-full max-h-[85vh] overflow-y-auto">
+    <Modal isOpen={isOpen} onClose={onClose} title="Plans & Invoice Volumes" size="xl">
+      <div className="p-6 sm:p-8 w-full max-w-6xl mx-auto">
         {/* Banner */}
         <div className="text-center mb-6">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-accent/10 border border-accent/20 text-accent text-xs font-bold uppercase tracking-wider mb-3">

@@ -213,7 +213,7 @@ const Inventory: React.FC<InventoryProps> = ({ items, setItems, onBulkStockUpdat
             </div>
 
             <Modal isOpen={isBulkModalOpen} onClose={() => setIsBulkModalOpen(false)} title="Bulk Stock Update">
-                <div className="p-6 max-h-[60vh] overflow-y-auto">
+                <div className="p-6 flex-1 min-h-0">
                     <p className="text-sm text-slate-600 dark:text-slate-400 mb-4">Set new stock quantities for selected items:</p>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         {selectedIds.map(id => {
@@ -231,8 +231,8 @@ const Inventory: React.FC<InventoryProps> = ({ items, setItems, onBulkStockUpdat
                 <div className="p-6 pt-0 flex justify-end gap-3"><Button variant="secondary" onClick={() => setIsBulkModalOpen(false)}>Cancel</Button><Button onClick={saveBulkUpdates} className="shadow-xs">Update All</Button></div>
             </Modal>
 
-            <Modal isOpen={isHistoryModalOpen} onClose={() => setIsHistoryModalOpen(false)} title="Stock Movement Log">
-                <div className="overflow-x-auto max-h-[70vh]">
+            <Modal isOpen={isHistoryModalOpen} onClose={() => setIsHistoryModalOpen(false)} title="Stock Movement Log" size="lg">
+                <div className="overflow-x-auto flex-1 min-h-0">
                     {sortedHistory.length > 0 ? (
                         <table className="w-full min-w-[600px] text-sm text-left text-slate-600 dark:text-slate-400">
                             <thead className="text-xs text-slate-700 dark:text-light-text uppercase bg-slate-100 dark:bg-slate-800 sticky top-0">
