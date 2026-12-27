@@ -114,6 +114,13 @@ export function useCatalystCompanies(
     async (listToSave: Company[], explicitUserId?: string): Promise<boolean> => {
       const targetUid = explicitUserId || userId;
       if (!targetUid || !Array.isArray(listToSave) || listToSave.length === 0) return false;
+
+      // Serialize overlapping saves so older payloads never overwrite newer snapshots
+      if (isSyncingRef.current) {
+        pendingCompaniesRef.current = listToSave;
+        return false;
+      }
+
       const token = await waitForFirebaseToken(2500);
       if (!token) return false;
 
@@ -132,6 +139,8 @@ export function useCatalystCompanies(
         if (!res.ok) {
           if (res.status === 409 && data?.code === 'GSTIN_ALREADY_EXISTS') {
             toast.error(data.error || 'This GSTIN is already registered to another account.');
+          } else if (res.status === 403 && data?.code === 'QUOTA_EXCEEDED') {
+            toast.error(data.error || 'Invoice limit reached. Please upgrade your plan.');
           } else if (res.status === 413) {
             toast.error('Cloud save failed: data is too large. Try re-uploading smaller logo/signature images.');
           } else if (res.status !== 404) {
@@ -140,18 +149,34 @@ export function useCatalystCompanies(
           }
           return false;
         }
+
+        // Apply server-authoritative subscriptions returned by /workspace/save
+        if (data?.subscriptions && typeof data.subscriptions === 'object') {
+          setCompaniesState((prev) =>
+            prev.map((c) => {
+              const authSub = data.subscriptions[c.id];
+              return authSub ? { ...c, subscription: authSub } : c;
+            })
+          );
+        }
         return true;
       } catch (err: any) {
         console.warn('[Cloud Sync] Network save error:', err?.message || err);
         return false;
       } finally {
         isSyncingRef.current = false;
+        // Drain any snapshot queued while this save was in flight
+        if (pendingCompaniesRef.current && pendingCompaniesRef.current.length > 0 && targetUid) {
+          const next = pendingCompaniesRef.current;
+          pendingCompaniesRef.current = null;
+          void pushToCloud(next, targetUid);
+        }
       }
     },
     [userId]
   );
 
-  // Flush any queued debounced save before tab close/hide
+  // Flush any queued debounced save on tab hide/close
   useEffect(() => {
     const flush = () => {
       if (pendingCompaniesRef.current && userId) {
@@ -164,9 +189,16 @@ export function useCatalystCompanies(
         void pushToCloud(toFlush, userId);
       }
     };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
     window.addEventListener('beforeunload', flush);
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       window.removeEventListener('beforeunload', flush);
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
     };
   }, [pushToCloud, userId]);

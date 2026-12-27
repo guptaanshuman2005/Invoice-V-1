@@ -73,13 +73,35 @@ export const initAnalytics = () => {
   });
 };
 
+const SENSITIVE_PROP_KEYS = new Set(['orderId', 'userId', 'companyId', 'clientId', 'email', 'gstin', 'pan', 'phone']);
+
+function sanitizeAnalyticsProps(properties?: Record<string, any>): Record<string, any> {
+  if (!properties) return {};
+  const clean: Record<string, any> = {};
+  for (const [key, val] of Object.entries(properties)) {
+    if (SENSITIVE_PROP_KEYS.has(key)) continue;
+    clean[key] = typeof val === 'string' ? val.slice(0, 64) : val;
+  }
+  return clean;
+}
+
+function redactErrorText(text: string): string {
+  return String(text || '')
+    .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, '[email]')
+    .replace(/\b\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]\b/gi, '[gstin]')
+    .replace(/\b[A-Z]{5}\d{4}[A-Z]\b/gi, '[pan]')
+    .replace(/https?:\/\/\S+/g, '[url]')
+    .slice(0, 120);
+}
+
 export const trackEvent = (eventName: string, properties?: Record<string, any>) => {
+  const safeProps = sanitizeAnalyticsProps(properties);
   if (import.meta.env.DEV) {
-    console.log(`[Analytics Event] ${eventName}`, properties || {});
+    console.log(`[Analytics Event] ${eventName}`, safeProps);
   }
   try {
     if (typeof window !== 'undefined' && typeof window.gtag === 'function') {
-      window.gtag('event', eventName, properties || {});
+      window.gtag('event', eventName, safeProps);
     }
     if (typeof window !== 'undefined' && typeof window.clarity === 'function') {
       window.clarity('event', eventName);
@@ -110,7 +132,7 @@ export const trackError = (description: string, context?: Record<string, any>) =
   try {
     if (typeof window !== 'undefined' && typeof window.gtag === 'function') {
       window.gtag('event', 'exception', {
-        description: String(description).slice(0, 150),
+        description: redactErrorText(description),
         fatal: false,
       });
     }

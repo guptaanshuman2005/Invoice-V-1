@@ -34,10 +34,19 @@ async function startServer() {
     contentSecurityPolicy: false, // Disable CSP for Vite dev server compatibility
   }));
 
+  const allowedDevOrigins = new Set([
+    process.env.APP_URL || '',
+    'http://localhost:3000',
+    'http://localhost:5173',
+    'https://www.invoiceproin.com',
+  ].filter(Boolean));
   app.use(cors({
-    origin: process.env.APP_URL || "*",
+    origin: (origin, callback) => {
+      if (!origin || allowedDevOrigins.has(origin)) return callback(null, true);
+      return callback(null, false);
+    },
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"],
+    allowedHeaders: ["Content-Type", "Authorization", "X-Firebase-Token"],
   }));
 
   // Use JSON parser with size limit & rawBody capture for Cashfree webhook HMAC verification
@@ -236,7 +245,7 @@ async function startServer() {
     console.log("Running in production mode...");
     const distPath = path.join(process.cwd(), 'dist');
     app.use(express.static(distPath));
-    app.get('*', (req, res) => {
+    app.get('/{*splat}', (req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }

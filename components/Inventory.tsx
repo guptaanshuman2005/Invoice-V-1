@@ -88,9 +88,15 @@ const Inventory: React.FC<InventoryProps> = ({ items, setItems, onBulkStockUpdat
         setBulkUpdates(initialUpdates);
         setIsBulkModalOpen(true);
     };
-    const handleBulkUpdateChange = (id: string, value: string) => { const num = parseInt(value) || 0; setBulkUpdates(prev => ({ ...prev, [id]: num })); };
+    const handleBulkUpdateChange = (id: string, value: string) => { const parsed = parseInt(value, 10); const num = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0; setBulkUpdates(prev => ({ ...prev, [id]: num })); };
     const saveBulkUpdates = () => {
-        if (onBulkStockUpdate) { const updatesArray = Object.entries(bulkUpdates).map(([itemId, newQuantity]) => ({ itemId, newQuantity })); onBulkStockUpdate(updatesArray, 'Bulk Update'); }
+        if (onBulkStockUpdate) {
+            const updatesArray = Object.entries(bulkUpdates).map(([itemId, newQuantity]) => {
+                const qty = Number(newQuantity);
+                return { itemId, newQuantity: Number.isFinite(qty) && qty >= 0 ? Math.floor(qty) : 0 };
+            });
+            onBulkStockUpdate(updatesArray, 'Bulk Update');
+        }
         setIsBulkModalOpen(false); setSelectedIds([]);
     };
 

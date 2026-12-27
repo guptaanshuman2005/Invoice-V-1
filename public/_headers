@@ -3,10 +3,26 @@
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
   Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Cross-Origin-Opener-Policy: same-origin-allow-popups
   Permissions-Policy: camera=(), microphone=(), geolocation=()
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://static.zohocdn.com https://sdk.cashfree.com https://www.googletagmanager.com https://www.clarity.ms https://*.clarity.ms; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://*.zohostratus.in https://api.qrserver.com https://www.google-analytics.com https://*.clarity.ms https://lh3.googleusercontent.com; connect-src 'self' https://*.catalystserverless.in https://*.zohostratus.in https://*.googleapis.com https://*.gstatic.com https://*.firebaseio.com https://*.firebaseapp.com https://*.cashfree.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://*.clarity.ms https://api.postalpincode.in https://api.qrserver.com data: blob:; frame-src 'self' https://*.firebaseapp.com https://*.cashfree.com https://accounts.google.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://static.zohocdn.com https://sdk.cashfree.com https://www.googletagmanager.com https://www.clarity.ms https://*.clarity.ms; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https://invoicepro-assets-76189.zohostratus.in https://invoicepro-assets-76189-development.zohostratus.in https://www.google-analytics.com https://*.clarity.ms https://lh3.googleusercontent.com; connect-src 'self' https://invoicepro-60091577554.catalystserverless.in https://invoicepro-60091577554.development.catalystserverless.in https://invoicepro-assets-76189.zohostratus.in https://invoicepro-assets-76189-development.zohostratus.in https://*.googleapis.com https://*.gstatic.com https://*.firebaseio.com https://invoicein-c8046.firebaseapp.com https://*.cashfree.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://*.clarity.ms https://api.postalpincode.in data: blob:; frame-src 'self' https://invoicein-c8046.firebaseapp.com https://*.cashfree.com https://accounts.google.com; worker-src 'self' blob:; form-action 'self' https://api.cashfree.com https://sandbox.cashfree.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+
+/
+  Cache-Control: no-cache, no-store, must-revalidate
 
 /index.html
+  Cache-Control: no-cache, no-store, must-revalidate
+
+/sw.js
+  Cache-Control: no-cache, no-store, must-revalidate
+
+/manifest.json
+  Cache-Control: no-cache, no-store, must-revalidate
+
+/login
+  Cache-Control: no-cache, no-store, must-revalidate
+
+/signup
   Cache-Control: no-cache, no-store, must-revalidate
 
 /assets/*

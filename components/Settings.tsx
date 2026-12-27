@@ -146,15 +146,39 @@ const Settings: React.FC<SettingsProps> = ({
           setRestoreError('Invalid InvoiceProIn backup file. Please select a valid .json backup exported from InvoiceProIn.');
           return;
         }
+        const isSafeAssetUrl = (val: unknown): string | null => {
+          if (typeof val !== 'string' || !val.trim()) return '';
+          const trimmed = val.trim();
+          if (/^data:image\/(png|jpeg|jpg|webp|gif);base64,/i.test(trimmed)) return trimmed;
+          try {
+            const parsedUrl = new URL(trimmed);
+            if (parsedUrl.protocol === 'https:') return trimmed;
+          } catch {}
+          return null;
+        };
+        const safeLogo = isSafeAssetUrl(candidate.details.logo);
+        const safeSignature = isSafeAssetUrl(candidate.details.signature);
+        const rawBrandColor = typeof candidate.details.brandColor === 'string' ? candidate.details.brandColor.trim() : '';
+        const safeBrandColor = /^#[0-9a-fA-F]{6}$/.test(rawBrandColor) ? rawBrandColor : activeCompany.details.brandColor;
+
         const normalizedCompany: Company = {
           ...activeCompany,
-          details: { ...activeCompany.details, ...candidate.details },
+          details: {
+            ...activeCompany.details,
+            ...candidate.details,
+            logo: safeLogo !== null ? safeLogo : activeCompany.details.logo,
+            signature: safeSignature !== null ? safeSignature : activeCompany.details.signature,
+            ...(safeBrandColor ? { brandColor: safeBrandColor } : {}),
+          },
           bankAccounts: Array.isArray(candidate.bankAccounts) ? candidate.bankAccounts : activeCompany.bankAccounts,
           clients: candidate.clients,
           invoices: candidate.invoices,
           quotations: Array.isArray(candidate.quotations) ? candidate.quotations : [],
           items: Array.isArray(candidate.items) ? candidate.items : [],
           expenses: Array.isArray(candidate.expenses) ? candidate.expenses : [],
+          transporters: Array.isArray(candidate.transporters) ? candidate.transporters : activeCompany.transporters,
+          recurringInvoices: Array.isArray(candidate.recurringInvoices) ? candidate.recurringInvoices : activeCompany.recurringInvoices,
+          stockHistory: Array.isArray(candidate.stockHistory) ? candidate.stockHistory : activeCompany.stockHistory,
           // Security guardrail: never allow a restored backup to overwrite company ID or active subscription/order replay state
           id: activeCompany.id,
           subscription: activeCompany.subscription,

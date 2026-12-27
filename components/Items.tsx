@@ -157,13 +157,14 @@ const Items: React.FC<ItemsProps> = ({ items, setItems, company, onBulkDelete, i
       const nameError = validateRequired(item.name);
       if(nameError) formErrors.name = nameError;
 
-      const priceError = validateRequired(item.price) || validateNonNegative(item.price);
+      const priceError = validateRequired(item.price) || validateNonNegative(item.price) || (!Number.isFinite(Number(item.price)) ? 'Enter a valid finite price.' : null);
       if(priceError) formErrors.price = priceError;
       
-      const gstRateError = validateRequired(item.gstRate) || validateNonNegative(item.gstRate);
+      const gstNum = Number(item.gstRate);
+      const gstRateError = validateRequired(item.gstRate) || validateNonNegative(item.gstRate) || (!Number.isFinite(gstNum) || gstNum > 100 ? 'GST rate must be between 0% and 100%.' : null);
       if(gstRateError) formErrors.gstRate = gstRateError;
        
-      const stockError = validateRequired(item.quantityInStock) || validateNonNegative(item.quantityInStock);
+      const stockError = validateRequired(item.quantityInStock) || validateNonNegative(item.quantityInStock) || (!Number.isFinite(Number(item.quantityInStock)) ? 'Enter a valid stock quantity.' : null);
       if(stockError) formErrors.quantityInStock = stockError;
       
       setErrors(formErrors);

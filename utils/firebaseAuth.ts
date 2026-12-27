@@ -244,6 +244,10 @@ export async function signOutFirebase(): Promise<void> {
   try {
     sessionStorage.removeItem(AUTH_STORAGE_KEY);
     localStorage.removeItem(AUTH_STORAGE_KEY);
+    if (typeof caches !== 'undefined') {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((k) => caches.delete(k)));
+    }
     if (isFirebaseConfigured) {
       await signOut(auth);
     }

@@ -74,7 +74,7 @@ const Expenses: React.FC<ExpensesProps> = ({ company, onAddExpense, onDeleteExpe
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.description || formData.amount <= 0) return;
+    if (!formData.description.trim() || !Number.isFinite(formData.amount) || formData.amount <= 0) return;
     onAddExpense(formData);
     setIsModalOpen(false);
     setFormData({

@@ -564,7 +564,7 @@ const App: React.FC = () => {
           details: companyDetails,
           bankAccounts: [], clients: [], items: [], transporters: [], invoices: [], quotations: [], recurringInvoices: [], stockHistory: [], expenses: []
       };
-      setCompanies([...companies, newCompany]);
+      setCompanies((prev: Company[]) => [...prev, newCompany]);
       setActiveCompanyId(newCompany.id);
       sessionStorage.setItem('activeCompanyId', newCompany.id);
       localStorage.setItem(`invoicepro_active_company_${currentUser.id}`, newCompany.id);
@@ -587,7 +587,7 @@ const App: React.FC = () => {
         sessionStorage.setItem('demoCompanyData', JSON.stringify(updatedCompany));
         return;
       }
-      setCompanies(companies.map(c => c.id === updatedCompany.id ? updatedCompany : c));
+      setCompanies((prev: Company[]) => prev.map(c => c.id === updatedCompany.id ? updatedCompany : c));
   };
 
   const handleResetDemoData = () => {
@@ -633,6 +633,7 @@ const App: React.FC = () => {
   // --- Recurring Invoice Generation Logic ---
   useEffect(() => {
       if (!activeCompany || !activeCompany.recurringInvoices) return;
+      if (!isDemoMode && !checkInvoiceQuota(activeCompany, isDemoMode).allowed) return;
       
       const today = new Date().toISOString().split('T')[0];
       let updatedInvoices = [...activeCompany.invoices];
@@ -1402,7 +1403,7 @@ const App: React.FC = () => {
                   isCollapsed={isSidebarCollapsed}
                   onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
               />
-              <main className={`flex-1 flex flex-col min-w-0 transition-all duration-300 ease-in-out ${isSidebarCollapsed ? 'md:ml-0' : ''}`}>
+              <main data-clarity-mask="true" className={`flex-1 flex flex-col min-w-0 transition-all duration-300 ease-in-out ${isSidebarCollapsed ? 'md:ml-0' : ''}`}>
                 {/* Top Header / Search Bar */}
                 <header className="h-16 border-b border-zinc-200/80 dark:border-zinc-800/80 bg-white/90 dark:bg-[#0B0C0E]/90 backdrop-blur-md flex items-center justify-between px-6 sm:px-8 sticky top-0 z-30">
                     <div className="flex items-center gap-4 flex-1 max-w-2xl">

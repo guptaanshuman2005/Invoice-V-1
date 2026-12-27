@@ -6,7 +6,7 @@
 export const BRAND_CONFIG = {
   appName: 'InvoiceProIn',
   tagline: 'GST Billing, Invoicing & Khata Software for Indian SMEs',
-  siteUrl: (import.meta.env.VITE_SITE_URL as string) || 'https://invoiceproin.com',
+  siteUrl: (import.meta.env.VITE_SITE_URL as string) || 'https://www.invoiceproin.com',
   supportEmail: (import.meta.env.VITE_SUPPORT_EMAIL as string) || 'support@invoiceproin.com',
   billingEmail: (import.meta.env.VITE_BILLING_EMAIL as string) || 'billing@invoiceproin.com',
   country: 'India',
