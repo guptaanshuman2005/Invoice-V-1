@@ -8,6 +8,7 @@ try {
 }
 
 const app = express();
+app.disable('x-powered-by');
 
 // Note: Catalyst Authorized Domains handles CORS automatically at the edge.
 // Do NOT add manual CORS headers here to avoid duplicate Access-Control-Allow-Origin values.
@@ -1177,6 +1178,17 @@ app.get('/', (req, res) => {
     emailConfigured: Boolean(RESEND_API_KEY),
     cloudSyncConfigured: Boolean(catalystSdk)
   });
+});
+
+// Global error handler — never leak HTML stack traces or internal file paths
+app.use((err, _req, res, _next) => {
+  if (err && err.type === 'entity.parse.failed') {
+    return res.status(400).json({ ok: false, error: 'Invalid JSON request body.' });
+  }
+  if (err && err.type === 'entity.too.large') {
+    return res.status(413).json({ ok: false, error: 'Request payload is too large.' });
+  }
+  return res.status(err?.status || 500).json({ ok: false, error: 'Unexpected server error.' });
 });
 
 // Export handler supporting both (req, res) and legacy (catalystApp, context, req, res) signatures
