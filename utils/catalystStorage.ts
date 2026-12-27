@@ -1,11 +1,16 @@
 import {
   isCatalystConfigured,
   CATALYST_STRATUS_BUCKET,
-  CATALYST_STRATUS_BUCKET_URL,
 } from '../catalyst';
+import { getFirebaseIdToken } from './firebaseAuth';
+
+const WORKSPACE_API_BASE = (
+  (import.meta.env.VITE_CASHFREE_FUNCTION_URL as string) ||
+  'https://invoicepro-60091577554.catalystserverless.in/server/cashfree_api'
+).replace(/\/$/, '');
 
 /**
- * Convert a File to a base64 Data URL as a zero-downtime local fallback.
+ * Convert a File to a base64 Data URL.
  */
 const readFileAsDataUrl = (file: File): Promise<string | null> =>
   new Promise((resolve) => {
@@ -16,57 +21,115 @@ const readFileAsDataUrl = (file: File): Promise<string | null> =>
   });
 
 /**
- * Upload files (company logos, signatures, documents) to Zoho Catalyst Stratus.
- * Falls back cleanly to a local Data URL when Stratus/session auth is unavailable.
+ * Compresses raster images (PNG/JPEG/WebP) to crisp invoice-ready dimensions (max 800px wide)
+ * while preserving PNG transparency for logos and digital signatures.
+ */
+async function compressImageFile(file: File, maxDim = 800): Promise<{ dataUrl: string; contentType: string; ext: string } | null> {
+  if (!file.type.startsWith('image/') || file.type === 'image/svg+xml' || file.type === 'image/gif') {
+    const raw = await readFileAsDataUrl(file);
+    if (!raw) return null;
+    const ext = file.type === 'image/svg+xml' ? 'svg' : file.type === 'image/gif' ? 'gif' : 'png';
+    return { dataUrl: raw, contentType: file.type || 'image/png', ext };
+  }
+
+  return new Promise((resolve) => {
+    const img = new Image();
+    const objectUrl = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(objectUrl);
+      let { width, height } = img;
+      if (width > maxDim || height > maxDim) {
+        if (width >= height) {
+          height = Math.round((height * maxDim) / width);
+          width = maxDim;
+        } else {
+          width = Math.round((width * maxDim) / height);
+          height = maxDim;
+        }
+      }
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        void readFileAsDataUrl(file).then((raw) =>
+          resolve(raw ? { dataUrl: raw, contentType: file.type || 'image/png', ext: 'png' } : null)
+        );
+        return;
+      }
+      ctx.clearRect(0, 0, width, height);
+      ctx.drawImage(img, 0, 0, width, height);
+
+      // Keep PNG for logos/signatures to preserve transparency; JPEG for photos
+      const isJpeg = file.type === 'image/jpeg' || file.type === 'image/jpg';
+      const outType = isJpeg ? 'image/jpeg' : 'image/png';
+      const outExt = isJpeg ? 'jpg' : 'png';
+      const dataUrl = isJpeg ? canvas.toDataURL('image/jpeg', 0.85) : canvas.toDataURL('image/png');
+      resolve({ dataUrl, contentType: outType, ext: outExt });
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      void readFileAsDataUrl(file).then((raw) =>
+        resolve(raw ? { dataUrl: raw, contentType: file.type || 'image/png', ext: 'png' } : null)
+      );
+    };
+    img.src = objectUrl;
+  });
+}
+
+/**
+ * Upload files (company logos, signatures, documents) to Zoho Catalyst Stratus
+ * via the Firebase-JWT-authenticated server endpoint so uploads work across all domains.
+ * Falls back cleanly to a compressed Data URL (~40 KB) when offline or unauthenticated.
  */
 export const uploadFileToCatalyst = async (
   file: File,
-  bucketName: string = CATALYST_STRATUS_BUCKET,
+  _bucketName: string = CATALYST_STRATUS_BUCKET,
   customPath?: string
 ): Promise<string | null> => {
+  const compressed = await compressImageFile(file);
+  if (!compressed) return null;
+
   if (!isCatalystConfigured) {
-    console.warn('Catalyst is not configured. Falling back to local data URL.');
-    return readFileAsDataUrl(file);
+    return compressed.dataUrl;
   }
 
-  const objectKey = (customPath || `uploads/${Date.now()}_${file.name}`).replace(/^\/+/, '');
-  const baseUrl =
-    bucketName === CATALYST_STRATUS_BUCKET
-      ? CATALYST_STRATUS_BUCKET_URL
-      : `https://${bucketName}-development.zohostratus.in`;
-
   try {
-    // 1. Try Catalyst Web SDK Stratus client if available in an authenticated Catalyst session
-    const catalystSdk = typeof window !== 'undefined' ? (window as any).catalyst : null;
-    if (catalystSdk?.stratus) {
-      const bucket = catalystSdk.stratus().bucket(bucketName);
-      if (bucket?.putObject) {
-        await bucket.putObject(objectKey, file, {
-          overwrite: true,
-          contentType: file.type || 'application/octet-stream',
-        });
-        return `${baseUrl}/${objectKey}`;
-      }
+    const token = await getFirebaseIdToken();
+    if (!token) {
+      return compressed.dataUrl;
     }
 
-    // 2. Fallback to direct Stratus PUT (works when session/CORS permits)
-    const response = await fetch(`${baseUrl}/${objectKey}`, {
-      method: 'PUT',
+    const rawKey = (customPath || `uploads/${Date.now()}.${compressed.ext}`)
+      .replace(/^\/+/, '')
+      .replace(/\.[^/.]+$/, `.${compressed.ext}`);
+
+    const response = await fetch(`${WORKSPACE_API_BASE}/workspace/upload-asset`, {
+      method: 'POST',
       headers: {
-        'Content-Type': file.type || 'application/octet-stream',
-        overwrite: 'true',
+        'Content-Type': 'application/json',
+        'X-Firebase-Token': token,
       },
-      body: file,
+      body: JSON.stringify({
+        path: rawKey,
+        contentType: compressed.contentType,
+        base64Data: compressed.dataUrl,
+      }),
     });
 
     if (!response.ok) {
-      console.warn('Remote Stratus upload not available, falling back to local data URL.');
-      return readFileAsDataUrl(file);
+      console.warn('[Stratus Upload] Server returned HTTP', response.status, '— using compressed local fallback.');
+      return compressed.dataUrl;
     }
 
-    return `${baseUrl}/${objectKey}`;
+    const json = await response.json().catch(() => ({}));
+    if (json?.ok && typeof json.url === 'string') {
+      return json.url;
+    }
+
+    return compressed.dataUrl;
   } catch (error) {
-    console.warn('Falling back to local data URL due to error:', error);
-    return readFileAsDataUrl(file);
+    console.warn('[Stratus Upload] Falling back to compressed data URL:', error);
+    return compressed.dataUrl;
   }
 };

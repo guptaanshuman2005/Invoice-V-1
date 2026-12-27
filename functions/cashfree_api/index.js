@@ -13,7 +13,7 @@ const app = express();
 // Do NOT add manual CORS headers here to avoid duplicate Access-Control-Allow-Origin values.
 
 app.use(express.json({
-  limit: '2mb',
+  limit: '5mb',
   verify: (req, _res, buf) => {
     req.rawBody = buf.toString('utf8');
   }
@@ -33,6 +33,8 @@ const CASHFREE_ENV = process.env.CASHFREE_ENV || process.env.VITE_CASHFREE_ENV |
 const BASE_URL = CASHFREE_ENV === 'production' ? 'https://api.cashfree.com/pg' : 'https://sandbox.cashfree.com/pg';
 const RESEND_API_KEY = process.env.RESEND_API_KEY;
 const FIREBASE_PROJECT_ID = process.env.FIREBASE_PROJECT_ID || 'invoicein-c8046';
+const STRATUS_BUCKET = process.env.CATALYST_STRATUS_BUCKET || 'invoicepro-assets-76189';
+const STRATUS_BUCKET_URL = (process.env.CATALYST_STRATUS_BUCKET_URL || 'https://invoicepro-assets-76189.zohostratus.in').replace(/\/$/, '');
 const WORKSPACE_CHUNK_SIZE = 8500;
 const SAFE_ID_RE = /^[a-zA-Z0-9_-]{1,100}$/;
 const SAFE_UID_RE = /^[a-zA-Z0-9_-]{1,64}$/;
@@ -668,6 +670,51 @@ app.post('/workspace/save', async (req, res) => {
     const status = err.status || 500;
     console.error('[workspace/save]', status, err.message);
     return res.status(status).json({ ok: false, error: err.message || 'Failed to save workspace' });
+  }
+});
+
+app.post('/workspace/upload-asset', async (req, res) => {
+  try {
+    const { uid } = await verifyFirebaseAuth(req);
+    const { path: rawPath, contentType, base64Data } = req.body || {};
+    const allowedMime = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/svg+xml']);
+    const mime = String(contentType || '').toLowerCase().trim();
+    if (!allowedMime.has(mime)) {
+      return res.status(400).json({ ok: false, error: 'Unsupported image type. Use PNG, JPG, WebP, or GIF.' });
+    }
+    if (!base64Data || typeof base64Data !== 'string') {
+      return res.status(400).json({ ok: false, error: 'Missing image data' });
+    }
+    // Strip optional data URL prefix
+    const cleanBase64 = base64Data.replace(/^data:[^;]+;base64,/, '');
+    const buffer = Buffer.from(cleanBase64, 'base64');
+    if (buffer.length === 0 || buffer.length > 2.5 * 1024 * 1024) {
+      return res.status(400).json({ ok: false, error: 'Image must be smaller than 2 MB.' });
+    }
+
+    // Strict sanitized object key scoped to verified Firebase user
+    const sanitizedPath = String(rawPath || `uploads/${Date.now()}.png`)
+      .replace(/^\/+/, '')
+      .replace(/\.\./g, '')
+      .replace(/[^a-zA-Z0-9/_.-]/g, '_');
+    const objectKey = `users/${uid}/${sanitizedPath}`.slice(0, 200);
+
+    const catalystApp = initCatalystAdmin(req);
+    const bucket = catalystApp.stratus().bucket(STRATUS_BUCKET);
+    await bucket.putObject(objectKey, buffer, {
+      overwrite: true,
+      contentType: mime
+    });
+
+    return res.status(200).json({
+      ok: true,
+      url: `${STRATUS_BUCKET_URL}/${objectKey}`,
+      key: objectKey
+    });
+  } catch (err) {
+    const status = err.status || 500;
+    console.error('[workspace/upload-asset]', status, err.message);
+    return res.status(status).json({ ok: false, error: err.message || 'Failed to upload image' });
   }
 });
 

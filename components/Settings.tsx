@@ -300,7 +300,11 @@ const Settings: React.FC<SettingsProps> = ({
             const publicUrl = await uploadFileToCatalyst(file, undefined, path);
             
             if (publicUrl) {
-                setDetails(prev => ({ ...prev, logo: publicUrl }));
+                const updatedDetails = { ...details, logo: publicUrl };
+                setDetails(updatedDetails);
+                setLogoPreview(publicUrl);
+                updateCompany({ ...activeCompany, details: updatedDetails });
+                toast.success('Company logo uploaded and saved to cloud!');
             } else {
                 setLogoError('Failed to upload logo.');
                 setLogoPreview(activeCompany.details.logo); // Revert preview
@@ -342,7 +346,11 @@ const Settings: React.FC<SettingsProps> = ({
             const publicUrl = await uploadFileToCatalyst(file, undefined, path);
             
             if (publicUrl) {
-                setDetails(prev => ({ ...prev, signature: publicUrl }));
+                const updatedDetails = { ...details, signature: publicUrl };
+                setDetails(updatedDetails);
+                setSignaturePreview(publicUrl);
+                updateCompany({ ...activeCompany, details: updatedDetails });
+                toast.success('Digital signature uploaded and saved to cloud!');
             } else {
                 setSignatureError('Failed to upload signature.');
                 setSignaturePreview(activeCompany.details.signature || null); // Revert preview

@@ -130,8 +130,11 @@ export function useCatalystCompanies(
         if (!res.ok) {
           if (res.status === 409 && data?.code === 'GSTIN_ALREADY_EXISTS') {
             toast.error(data.error || 'This GSTIN is already registered to another account.');
+          } else if (res.status === 413) {
+            toast.error('Cloud save failed: data is too large. Try re-uploading smaller logo/signature images.');
           } else if (res.status !== 404) {
             console.warn('[Cloud Sync] Save failed:', res.status, data?.error);
+            toast.error('Could not sync changes to cloud. Please check your connection and try again.');
           }
           return false;
         }
