@@ -36,6 +36,8 @@ const Landing: React.FC<LandingProps> = ({
           <img 
             src="/icons/icon-192.png" 
             alt="InvoiceProIn Logo" 
+            width={32}
+            height={32}
             className="w-8 h-8 rounded-xl shadow-xs shrink-0 object-contain" 
           />
           <div className="text-left">
@@ -427,6 +429,9 @@ const Landing: React.FC<LandingProps> = ({
             <img 
               src="/icons/icon-192.png" 
               alt="InvoiceProIn Logo" 
+              width={24}
+              height={24}
+              loading="lazy"
               className="w-6 h-6 rounded-lg shrink-0 object-contain" 
             />
             <span className="font-semibold text-sm text-zinc-900 dark:text-white">

@@ -153,7 +153,7 @@ const Expenses: React.FC<ExpensesProps> = ({ company, onAddExpense, onDeleteExpe
           <select
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
-            className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 text-slate-800 dark:text-slate-200 px-3 py-2 rounded-xl text-xs font-bold focus:outline-none cursor-pointer shadow-sm"
+            className="bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 text-slate-800 dark:text-slate-200 px-3 py-2 rounded-xl text-xs font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-accent cursor-pointer shadow-sm"
           >
             <option value="all">All Categories</option>
             {CATEGORIES.map(cat => (
@@ -253,7 +253,7 @@ const Expenses: React.FC<ExpensesProps> = ({ company, onAddExpense, onDeleteExpe
               <select
                 value={formData.category}
                 onChange={(e) => setFormData(prev => ({ ...prev, category: e.target.value as any }))}
-                className="w-full bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-white px-3.5 py-2.5 rounded-xl text-xs font-bold focus:outline-none border border-slate-200 dark:border-slate-700/80 shadow-sm cursor-pointer"
+                className="w-full bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-white px-3.5 py-2.5 rounded-xl text-xs font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-accent border border-slate-200 dark:border-slate-700/80 shadow-sm cursor-pointer"
               >
                 {CATEGORIES.map(cat => (
                   <option key={cat} value={cat}>{cat}</option>
@@ -278,7 +278,7 @@ const Expenses: React.FC<ExpensesProps> = ({ company, onAddExpense, onDeleteExpe
               <select
                 value={formData.paymentMode}
                 onChange={(e) => setFormData(prev => ({ ...prev, paymentMode: e.target.value as any }))}
-                className="w-full bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-white px-3.5 py-2.5 rounded-xl text-xs font-bold focus:outline-none border border-slate-200 dark:border-slate-700/80 shadow-sm cursor-pointer"
+                className="w-full bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-white px-3.5 py-2.5 rounded-xl text-xs font-bold focus:outline-none focus-visible:ring-2 focus-visible:ring-accent border border-slate-200 dark:border-slate-700/80 shadow-sm cursor-pointer"
               >
                 {PAYMENT_MODES.map(mode => (
                   <option key={mode} value={mode}>{mode}</option>

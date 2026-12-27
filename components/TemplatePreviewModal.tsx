@@ -164,7 +164,7 @@ const TemplatePreviewModal: React.FC<TemplatePreviewModalProps> = ({
                                     <select 
                                         value={logoPosition} 
                                         onChange={(e) => setLogoPosition(e.target.value as any)}
-                                        className="text-xs font-bold bg-slate-100 dark:bg-slate-700 px-2.5 py-1 rounded-lg border-none focus:outline-none cursor-pointer"
+                                        className="text-xs font-bold bg-slate-100 dark:bg-slate-700 px-2.5 py-1 rounded-lg border-none focus:outline-none focus-visible:ring-2 focus-visible:ring-accent cursor-pointer"
                                     >
                                         <option value="Left">Left</option>
                                         <option value="Right">Right</option>
@@ -185,7 +185,7 @@ const TemplatePreviewModal: React.FC<TemplatePreviewModalProps> = ({
                                     <select 
                                         value={fontFamily} 
                                         onChange={(e) => setFontFamily(e.target.value as any)}
-                                        className="text-xs font-bold bg-slate-100 dark:bg-slate-700 px-2.5 py-1 rounded-lg border-none focus:outline-none cursor-pointer"
+                                        className="text-xs font-bold bg-slate-100 dark:bg-slate-700 px-2.5 py-1 rounded-lg border-none focus:outline-none focus-visible:ring-2 focus-visible:ring-accent cursor-pointer"
                                     >
                                         <option value="Helvetica">Helvetica (Sans)</option>
                                         <option value="Courier">Courier (Mono)</option>
@@ -197,7 +197,7 @@ const TemplatePreviewModal: React.FC<TemplatePreviewModalProps> = ({
                                     <select 
                                         value={tablePadding} 
                                         onChange={(e) => setTablePadding(e.target.value as any)}
-                                        className="text-xs font-bold bg-slate-100 dark:bg-slate-700 px-2.5 py-1 rounded-lg border-none focus:outline-none cursor-pointer"
+                                        className="text-xs font-bold bg-slate-100 dark:bg-slate-700 px-2.5 py-1 rounded-lg border-none focus:outline-none focus-visible:ring-2 focus-visible:ring-accent cursor-pointer"
                                     >
                                         <option value="Compact">Compact</option>
                                         <option value="Normal">Normal</option>
@@ -209,7 +209,7 @@ const TemplatePreviewModal: React.FC<TemplatePreviewModalProps> = ({
                                     <select 
                                         value={accentStyle} 
                                         onChange={(e) => setAccentStyle(e.target.value as any)}
-                                        className="text-xs font-bold bg-slate-100 dark:bg-slate-700 px-2.5 py-1 rounded-lg border-none focus:outline-none cursor-pointer"
+                                        className="text-xs font-bold bg-slate-100 dark:bg-slate-700 px-2.5 py-1 rounded-lg border-none focus:outline-none focus-visible:ring-2 focus-visible:ring-accent cursor-pointer"
                                     >
                                         <option value="None">None</option>
                                         <option value="Line">Bottom Divider</option>

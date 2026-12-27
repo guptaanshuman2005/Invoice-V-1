@@ -58,10 +58,53 @@
     --accent-hover-color: #4F46E5;
   }
   
+  html,
+  body {
+    overflow-x: clip;
+  }
+
   body {
     @apply bg-[#F9FAFB] dark:bg-[#0B0C0E] text-zinc-900 dark:text-zinc-100 antialiased selection:bg-indigo-500/20 selection:text-indigo-900 dark:selection:text-indigo-200;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Clear keyboard-only focus indicator without interfering with mouse clicks */
+  :where(a:any-link, button, select, summary, [role="button"]):focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  /* Crisp aligned numerals and slashed zeros in codes, invoice numbers, and GSTINs */
+  code,
+  pre,
+  .font-mono {
+    font-variant-numeric: tabular-nums slashed-zero;
+  }
+
+  table td,
+  table th {
+    font-variant-numeric: tabular-nums;
+  }
+
+  blockquote {
+    hanging-punctuation: first allow-end;
+  }
+
+  /* Respect reduced-motion preferences without hiding elements or freezing color transitions */
+  @media (prefers-reduced-motion: reduce) {
+    .animate-fade-in,
+    .animate-fade-in-up,
+    .animate-slide-in,
+    .animate-scale-in,
+    .animate-float,
+    .animate-bounce,
+    .animate-pulse,
+    .shimmer-bg {
+      animation: none !important;
+      opacity: 1 !important;
+      transform: none !important;
+    }
   }
   
   /* Custom Scrollbar for a premium feel */
