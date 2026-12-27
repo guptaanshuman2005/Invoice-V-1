@@ -1600,7 +1600,8 @@ const App: React.FC = () => {
           onSubscribe={(planId, orderId) => {
             void activatePaidSubscription(planId, orderId);
             setIsSubscriptionPromptOpen(false);
-          }} 
+          }}
+          companyId={activeCompany?.id} 
         />
 
         <PaymentThankYouModal

@@ -11,6 +11,7 @@ interface SubscriptionPromptProps {
   isOpen: boolean;
   onClose: () => void;
   onSubscribe?: (planId: CashfreePlanId, orderId: string) => void;
+  companyId?: string;
   customerName?: string;
   customerEmail?: string;
   customerPhone?: string;
@@ -24,6 +25,7 @@ const SubscriptionPrompt: React.FC<SubscriptionPromptProps> = ({
   isOpen, 
   onClose, 
   onSubscribe,
+  companyId,
   customerName = '',
   customerEmail = '',
   customerPhone = '',
@@ -54,6 +56,7 @@ const SubscriptionPrompt: React.FC<SubscriptionPromptProps> = ({
     try {
       await initiateCashfreePayment({
         planId,
+        companyId,
         customerName: customerName || 'InvoiceProIn User',
         customerEmail: customerEmail || BRAND_CONFIG.billingEmail,
         customerPhone: customerPhone || '9820012345',

@@ -241,10 +241,12 @@ export async function verifyCashfreeOrder(
     if (!res.ok) return null;
     const data = await res.json();
 
-    const rawPlanId = (data.plan_id || data.order_tags?.plan_id || expectedPlanId || null) as CashfreePlanId | null;
-    const plan = rawPlanId && rawPlanId in ALL_PLANS ? ALL_PLANS[rawPlanId] : null;
+    const rawPlanId = (data.plan_id || expectedPlanId || null) as CashfreePlanId | null;
+    const plan = rawPlanId && Object.prototype.hasOwnProperty.call(ALL_PLANS, rawPlanId)
+      ? ALL_PLANS[rawPlanId]
+      : null;
     const amount = Number(data.order_amount) || 0;
-    const amountValid = plan ? amount >= plan.amount : amount > 0;
+    const amountValid = Boolean(plan && data.order_currency === 'INR' && amount >= plan.amount);
     const paid = data.order_status === 'PAID' && amountValid;
 
     return {
@@ -265,6 +267,7 @@ export async function verifyCashfreeOrder(
  */
 export async function initiateCashfreePayment({
   planId,
+  companyId,
   customerName,
   customerEmail,
   customerPhone = '9999999999',
@@ -272,27 +275,26 @@ export async function initiateCashfreePayment({
   onFailure,
 }: {
   planId: CashfreePlanId;
+  companyId?: string;
   customerName: string;
   customerEmail: string;
   customerPhone?: string;
   onSuccess: (orderId: string, plan: SubscriptionPlan) => void;
   onFailure: (err: any) => void;
 }): Promise<void> {
-  const plan = ALL_PLANS[planId];
+  const plan = Object.prototype.hasOwnProperty.call(ALL_PLANS, planId) ? ALL_PLANS[planId] : null;
   if (!plan) {
     onFailure(new Error(`Invalid subscription plan: ${planId}`));
     return;
   }
 
-  const prefix = plan.isAddon ? 'order_addon_' : 'order_sub_';
-  const orderId = `${prefix}${plan.id}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
   const cleanPhone = customerPhone.replace(/[^0-9]/g, '').slice(-10) || '9999999999';
   const cleanCustomerId = (customerEmail ? customerEmail.replace(/[^a-zA-Z0-9_-]/g, '_') : 'guest_cust').slice(0, 50);
 
-  // Send plan_id — server looks up authoritative INR amount (prevents client price tampering)
+  // Send plan_id & companyId — server generates CSPRNG order_id and computes authoritative INR price
   const orderPayload = {
     plan_id: plan.id,
-    order_id: orderId,
+    ...(companyId ? { companyId } : {}),
     customer_details: {
       customer_id: cleanCustomerId,
       customer_name: customerName || 'Valued Customer',
@@ -316,8 +318,9 @@ export async function initiateCashfreePayment({
     if (response.ok) {
       const orderData = await response.json();
       const paymentSessionId = orderData.payment_session_id;
+      const serverOrderId = String(orderData.order_id || '');
 
-      if (paymentSessionId) {
+      if (paymentSessionId && serverOrderId) {
         const cashfreeInstance = await getCashfreeInstance();
         if (cashfreeInstance) {
           const result = await cashfreeInstance.checkout({
@@ -338,9 +341,9 @@ export async function initiateCashfreePayment({
 
           if (result.paymentDetails) {
             // Strictly verify server-side for PAID status & exact amount before upgrading
-            const verified = await verifyCashfreeOrder(orderId, plan.id);
+            const verified = await verifyCashfreeOrder(serverOrderId, plan.id);
             if (verified?.paid) {
-              onSuccess(orderId, plan);
+              onSuccess(serverOrderId, plan);
             } else {
               onFailure(
                 new Error(
@@ -373,17 +376,18 @@ export async function initiateCashfreePayment({
     return;
   }
 
+  const localOrderId = `${plan.isAddon ? 'order_addon_' : 'order_sub_'}${plan.id}_${Date.now()}`;
   const isConfirmed = window.confirm(
     `[Local Sandbox Simulator]\n\n` +
     `Plan: ${plan.name} (₹${plan.amount} / ${plan.billingPeriod})\n` +
     `Limit: ${plan.invoiceLimit} Invoices Included\n` +
     `Customer: ${customerName || customerEmail}\n` +
-    `Order ID: ${orderId}\n\n` +
+    `Order ID: ${localOrderId}\n\n` +
     `Simulate a successful Cashfree payment now?`
   );
 
   if (isConfirmed) {
-    onSuccess(orderId, plan);
+    onSuccess(localOrderId, plan);
   } else {
     onFailure(new Error('Payment was canceled by user.'));
   }

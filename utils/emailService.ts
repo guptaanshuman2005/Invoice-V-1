@@ -51,14 +51,12 @@ export const sendWelcomeEmail = (params: { to: string; userName?: string }) =>
 
 export const sendInvoiceEmail = (params: {
   to: string;
-  clientName: string;
-  companyName: string;
-  companyEmail?: string;
-  documentTitle: string;
-  invoiceNumber: string;
-  issueDate?: string;
-  dueDate?: string;
-  grandTotal: number;
-  balanceDue: number;
-  upiId?: string;
-}) => postEmail('invoice_share', params.to, params);
+  companyId: string;
+  invoiceId: string;
+  documentTitle?: string;
+}) =>
+  postEmail('invoice_share', params.to, {
+    companyId: params.companyId,
+    invoiceId: params.invoiceId,
+    documentTitle: params.documentTitle,
+  });

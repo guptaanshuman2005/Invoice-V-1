@@ -1058,19 +1058,11 @@ export const InvoiceView: React.FC<{
       }
       setIsEmailingInvoice(true);
       try {
-          const summary = getInvoicePaymentSummary(invoice);
           const result = await sendInvoiceEmail({
               to: clientEmail,
-              clientName: invoice.client?.name || 'Client',
-              companyName: company.details?.name || 'Business',
-              companyEmail: company.details?.email,
+              companyId: company.id,
+              invoiceId: invoice.id,
               documentTitle: resolvedTitle,
-              invoiceNumber: num,
-              issueDate: invoice.issueDate,
-              dueDate: invoice.dueDate,
-              grandTotal: invoice.grandTotal,
-              balanceDue: summary.balanceDue,
-              upiId: company.details?.upiId,
           });
           if (result.ok) {
               toast.success(`${resolvedTitle} emailed to ${clientEmail}!`);

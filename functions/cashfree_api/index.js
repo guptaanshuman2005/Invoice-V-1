@@ -139,8 +139,41 @@ async function verifyFirebaseAuth(req) {
     err.status = 401;
     throw err;
   }
-  return { uid, email: String(payload.email || '') };
+  return { uid, email: String(payload.email || ''), emailVerified: Boolean(payload.email_verified) };
 }
+
+function sendSafeError(res, err, fallbackMessage = 'Request could not be completed.') {
+  const status = err && typeof err.status === 'number' && err.status >= 400 && err.status < 600 ? err.status : 500;
+  const message = status < 500 && err?.message ? String(err.message) : fallbackMessage;
+  return res.status(status).json({ ok: false, error: message });
+}
+
+function getOfficialPlan(planId) {
+  if (typeof planId !== 'string' || !Object.prototype.hasOwnProperty.call(OFFICIAL_PLANS, planId)) {
+    return null;
+  }
+  return OFFICIAL_PLANS[planId];
+}
+
+function hasActivePaidPlan(sub) {
+  if (!sub || !sub.plan || sub.plan === 'free' || sub.status === 'expired') return false;
+  const periodEnd = sub.currentPeriodEnd ? new Date(sub.currentPeriodEnd) : null;
+  return Boolean(periodEnd && !isNaN(periodEnd.getTime()) && periodEnd.getTime() > Date.now());
+}
+
+function computeInvoiceBalanceDue(invoice) {
+  const payments = Array.isArray(invoice?.payments) ? invoice.payments : [];
+  let totalPaid = 0;
+  if (payments.length > 0) {
+    totalPaid = payments.reduce((acc, p) => acc + Math.max(0, Number(p?.amount) || 0), 0);
+  } else if (invoice?.status === 'Paid') {
+    totalPaid = Number(invoice?.grandTotal) || 0;
+  }
+  const grandTotal = Math.max(0, Number(invoice?.grandTotal) || 0);
+  return Math.max(0, Number((grandTotal - totalPaid).toFixed(2)));
+}
+
+const stripCrLf = (val) => String(val ?? '').replace(/[\r\n]+/g, ' ').trim();
 
 const escapeZcql = (val) => String(val ?? '').replace(/\\/g, '').replace(/'/g, "''");
 
@@ -206,7 +239,7 @@ function parseVersionTs(version) {
   return Number.isFinite(n) ? n : 0;
 }
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const EMAIL_RE = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]{1,64}@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+$/;
 const escapeHtml = (val) =>
   String(val ?? '')
     .replace(/&/g, '&amp;')
@@ -255,31 +288,43 @@ const DEFAULT_SUBSCRIPTION = {
   addonInvoices: 0,
 };
 
-// Lightweight sliding-window rate limiter (defense-in-depth alongside gateway throttling)
+// Bounded sliding-window rate limiter (defense-in-depth alongside gateway throttling)
+const MAX_RATE_BUCKETS = 2000;
 const rateBuckets = new Map();
+
+function checkRateLimit(bucketKey, maxRequests, windowMs) {
+  const now = Date.now();
+  let timestamps = rateBuckets.get(bucketKey);
+  if (!timestamps) {
+    if (rateBuckets.size >= MAX_RATE_BUCKETS) {
+      // Evict oldest key to prevent unbounded memory growth under rotating IPs
+      const oldestKey = rateBuckets.keys().next().value;
+      if (oldestKey !== undefined) rateBuckets.delete(oldestKey);
+    }
+    timestamps = [];
+  } else {
+    // Refresh insertion order for simple LRU behavior
+    rateBuckets.delete(bucketKey);
+  }
+  while (timestamps.length > 0 && now - timestamps[0] > windowMs) {
+    timestamps.shift();
+  }
+  if (timestamps.length >= maxRequests) {
+    rateBuckets.set(bucketKey, timestamps);
+    return false;
+  }
+  timestamps.push(now);
+  rateBuckets.set(bucketKey, timestamps);
+  return true;
+}
+
 function rateLimit(name, maxRequests, windowMs) {
   return (req, res, next) => {
-    const now = Date.now();
-    const rawIp = String(req.headers['x-forwarded-for'] || req.ip || 'unknown').split(',')[0].trim();
-    const key = `${name}:${rawIp}`;
-    let timestamps = rateBuckets.get(key);
-    if (!timestamps) {
-      timestamps = [];
-      rateBuckets.set(key, timestamps);
-    }
-    while (timestamps.length > 0 && now - timestamps[0] > windowMs) {
-      timestamps.shift();
-    }
-    if (timestamps.length >= maxRequests) {
+    // Use rightmost X-Forwarded-For hop (appended by edge proxy) instead of client-spoofable leftmost value
+    const xff = String(req.headers['x-forwarded-for'] || '').split(',').map((s) => s.trim()).filter(Boolean);
+    const ip = xff.length > 0 ? xff[xff.length - 1] : String(req.ip || 'unknown');
+    if (!checkRateLimit(`${name}:ip:${ip}`, maxRequests, windowMs)) {
       return res.status(429).json({ ok: false, error: 'Too many requests. Please wait a moment and try again.' });
-    }
-    timestamps.push(now);
-    if (rateBuckets.size > 2000) {
-      for (const [k, list] of rateBuckets.entries()) {
-        if (list.length === 0 || now - list[list.length - 1] > windowMs) {
-          rateBuckets.delete(k);
-        }
-      }
     }
     next();
   };
@@ -425,22 +470,54 @@ const OFFICIAL_PLANS = {
   addon_500: { id: 'addon_500', name: 'Add-on 500 Invoices', amount: 199, invoiceLimit: 500, months: 0 }
 };
 
-// Create Cashfree Order (Authenticated + Rate-Limited + Server-authoritative pricing)
-app.post('/create-order', rateLimit('create-order', 12, 10 * 60 * 1000), async (req, res) => {
+// Create Cashfree Order (Authenticated + Rate-Limited + Server-generated Order ID + Authoritative Pricing)
+app.post('/create-order', rateLimit('create-order', 20, 10 * 60 * 1000), async (req, res) => {
   try {
     const authUser = await verifyFirebaseAuth(req);
+    if (!checkRateLimit(`create-order:uid:${authUser.uid}`, 12, 10 * 60 * 1000)) {
+      return res.status(429).json({ ok: false, error: 'Too many checkout attempts. Please wait a few minutes.' });
+    }
     if (!CASHFREE_APP_ID || !CASHFREE_SECRET_KEY) {
-      return res.status(500).json({ error: 'Cashfree credentials are not configured on server' });
+      return res.status(500).json({ ok: false, error: 'Payment gateway is not configured.' });
     }
 
-    const { plan_id, order_id, customer_details } = req.body || {};
-    const plan = OFFICIAL_PLANS[plan_id];
+    const { plan_id, companyId, customer_details } = req.body || {};
+    const plan = getOfficialPlan(plan_id);
     if (!plan) {
-      return res.status(400).json({ error: 'Invalid or unsupported plan_id' });
+      return res.status(400).json({ ok: false, error: 'Invalid or unsupported plan_id' });
     }
 
-    const cleanId = (order_id || `order_sub_${plan.id}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 50);
-    const cleanCustomerId = String(authUser.uid || customer_details?.customer_id || 'cust_user').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 50);
+    // Check active paid plan BEFORE creating an add-on order (prevents charging users who can't redeem)
+    if (plan.months === 0) {
+      const cleanCompanyId = String(companyId || '').trim();
+      if (!SAFE_ID_RE.test(cleanCompanyId)) {
+        return res.status(400).json({ ok: false, error: 'A valid companyId is required for add-on packs.' });
+      }
+      const catalystApp = initCatalystAdmin(req);
+      const zcql = catalystApp.zcql();
+      const safeUid = escapeZcql(authUser.uid);
+      const ownerRows = await zcqlSelectAll(
+        zcql,
+        `SELECT ROWID, details, subscription FROM companies WHERE owner_id = '${safeUid}'`,
+        'companies'
+      );
+      const targetRow = ownerRows.find((r) => {
+        const d = parseJsonSafe(r.details, {});
+        return String(d.original_id || '') === cleanCompanyId || `comp_${r.ROWID}` === cleanCompanyId;
+      });
+      const currentSub = targetRow ? parseJsonSafe(targetRow.subscription, DEFAULT_SUBSCRIPTION) : DEFAULT_SUBSCRIPTION;
+      if (!hasActivePaidPlan(currentSub)) {
+        return res.status(400).json({
+          ok: false,
+          error: 'Add-on packs require an active paid plan (starting at ₹49/month). Please upgrade your base plan first.'
+        });
+      }
+    }
+
+    // Always generate order_id server-side with CSPRNG entropy (never trust client order_id)
+    const prefix = plan.months === 0 ? 'order_addon_' : 'order_sub_';
+    const cleanId = `${prefix}${plan.id}_${Date.now()}_${crypto.randomBytes(6).toString('hex')}`;
+    const cleanCustomerId = String(authUser.uid).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 50);
     const cleanPhone = String(customer_details?.customer_phone || '9999999999').replace(/[^0-9]/g, '').slice(-10) || '9999999999';
     const customerEmail = (authUser.email && EMAIL_RE.test(authUser.email))
       ? authUser.email
@@ -485,40 +562,63 @@ app.post('/create-order', rateLimit('create-order', 12, 10 * 60 * 1000), async (
       body: JSON.stringify(payload)
     });
 
-    const data = await cfRes.json();
-    return res.status(cfRes.status).json(data);
+    const data = await cfRes.json().catch(() => ({}));
+    if (!cfRes.ok) {
+      return res.status(cfRes.status).json({ ok: false, error: data?.message || 'Could not create payment order.' });
+    }
+    return res.status(200).json({
+      order_id: data.order_id || cleanId,
+      payment_session_id: data.payment_session_id,
+      order_status: data.order_status,
+      order_amount: data.order_amount,
+      order_currency: data.order_currency,
+    });
   } catch (err) {
-    const status = err.status || 500;
-    console.error('Error creating Cashfree order:', err.message);
-    return res.status(status).json({ error: err.message || 'Failed to create order' });
+    console.error('[create-order]', err.message);
+    return sendSafeError(res, err, 'Failed to create payment order.');
   }
 });
 
-// Verify Cashfree Order (Authenticated + Rate-Limited; returns authoritative status & plan_id)
-app.get('/verify-order/:order_id', rateLimit('verify-order', 30, 5 * 60 * 1000), async (req, res) => {
+// Verify Cashfree Order (Authenticated + Owner-checked + Minimal DTO + Fail-closed Amount/Currency)
+app.get('/verify-order/:order_id', rateLimit('verify-order', 40, 5 * 60 * 1000), async (req, res) => {
   try {
-    await verifyFirebaseAuth(req);
+    const authUser = await verifyFirebaseAuth(req);
+    if (!checkRateLimit(`verify-order:uid:${authUser.uid}`, 30, 5 * 60 * 1000)) {
+      return res.status(429).json({ ok: false, error: 'Too many verification requests.' });
+    }
     const { order_id } = req.params;
     if (!/^[a-zA-Z0-9_-]{1,50}$/.test(order_id)) {
-      return res.status(400).json({ error: 'Invalid order_id format' });
+      return res.status(400).json({ ok: false, error: 'Invalid order_id format' });
     }
     const { ok, status, data } = await fetchCashfreeOrder(order_id);
     if (!ok) {
-      return res.status(status).json(data);
+      return res.status(status === 404 ? 404 : 502).json({ ok: false, error: 'Order could not be verified.' });
+    }
+
+    // Fail-closed ownership check — prevent IDOR reading another customer's order status/PII
+    if (!data.order_tags?.uid || data.order_tags.uid !== authUser.uid) {
+      return res.status(403).json({ ok: false, error: 'Forbidden' });
     }
 
     const planId = data.order_tags?.plan_id || null;
-    const expectedPlan = planId ? OFFICIAL_PLANS[planId] : null;
-    const amountMatches = expectedPlan ? Number(data.order_amount) >= expectedPlan.amount : true;
+    const expectedPlan = getOfficialPlan(planId);
+    const amountMatches = Boolean(
+      expectedPlan &&
+      data.order_currency === 'INR' &&
+      Number(data.order_amount) >= expectedPlan.amount
+    );
 
     return res.status(200).json({
-      ...data,
+      order_id: data.order_id,
+      order_status: data.order_status,
+      order_amount: data.order_amount,
+      order_currency: data.order_currency,
+      plan_id: expectedPlan ? expectedPlan.id : null,
       verified_paid: data.order_status === 'PAID' && amountMatches,
-      plan_id: planId
     });
   } catch (err) {
-    const status = err.status || 500;
-    return res.status(status).json({ error: err.message || 'Failed to verify order' });
+    console.error('[verify-order]', err.message);
+    return sendSafeError(res, err, 'Failed to verify order.');
   }
 });
 
@@ -554,17 +654,20 @@ app.post('/webhook', (req, res) => {
   }
 });
 
-// Transactional Email Endpoint (Authenticated + Rate-Limited + Resend REST API)
+// Transactional Email Endpoint (Authenticated + Server-Bound Invoice Data + UID Rate-Limited)
 // NOTE: Official payment_receipt emails are dispatched strictly server-side from
 // POST /workspace/activate-subscription after verifying a real Cashfree PAID order.
-app.post('/send-email', rateLimit('send-email', 10, 10 * 60 * 1000), async (req, res) => {
+app.post('/send-email', rateLimit('send-email', 20, 10 * 60 * 1000), async (req, res) => {
   try {
     const authUser = await verifyFirebaseAuth(req);
-    const { type, to, data = {} } = req.body || {};
-    if (!to || !EMAIL_RE.test(String(to).trim())) {
-      return res.status(400).json({ error: 'Valid recipient email address is required' });
+    if (!checkRateLimit(`send-email:uid:${authUser.uid}`, 10, 10 * 60 * 1000)) {
+      return res.status(429).json({ ok: false, error: 'Email limit reached. Please wait a few minutes before sending more emails.' });
     }
-    const recipient = String(to).trim();
+    const { type, to, data = {} } = req.body || {};
+    const recipient = String(to || '').trim();
+    if (!recipient || !EMAIL_RE.test(recipient)) {
+      return res.status(400).json({ ok: false, error: 'Valid recipient email address is required' });
+    }
 
     let from = 'InvoiceProIn <support@invoiceproin.com>';
     let replyTo = 'support@invoiceproin.com';
@@ -572,9 +675,9 @@ app.post('/send-email', rateLimit('send-email', 10, 10 * 60 * 1000), async (req,
     let html = '';
 
     if (type === 'welcome') {
-      // Only allow welcome emails to the signed-in user's own verified email
-      if (!authUser.email || recipient.toLowerCase() !== authUser.email.toLowerCase()) {
-        return res.status(403).json({ error: 'Welcome email can only be sent to your own account email.' });
+      // Only allow welcome emails to the signed-in user's own VERIFIED email
+      if (!authUser.emailVerified || !authUser.email || recipient.toLowerCase() !== authUser.email.toLowerCase()) {
+        return res.status(403).json({ ok: false, error: 'Welcome email can only be sent to your verified account email.' });
       }
       const name = escapeHtml(String(data.userName || 'there').slice(0, 100));
       subject = 'Welcome to InvoiceProIn — GST Billing Made Simple';
@@ -589,22 +692,49 @@ app.post('/send-email', rateLimit('send-email', 10, 10 * 60 * 1000), async (req,
           <p style="font-size:12px;color:#64748b;margin-top:24px;">Need help? Simply reply to this email or write to support@invoiceproin.com.</p>
         </div>`;
     } else if (type === 'invoice_share') {
+      // Bind invoice email strictly to a real saved company & invoice owned by the signed-in user
+      const companyId = String(data.companyId || '').trim();
+      const invoiceId = String(data.invoiceId || '').trim();
+      if (!SAFE_ID_RE.test(companyId) || !SAFE_ID_RE.test(invoiceId)) {
+        return res.status(400).json({ ok: false, error: 'Valid companyId and invoiceId are required.' });
+      }
+      const catalystApp = initCatalystAdmin(req);
+      const snapshot = await loadLatestCompanySnapshot(catalystApp.zcql(), authUser.uid, companyId);
+      if (!snapshot) {
+        return res.status(404).json({ ok: false, error: 'Company workspace not found in cloud yet. Please wait a moment and try again.' });
+      }
+      const invoice = Array.isArray(snapshot.invoices)
+        ? snapshot.invoices.find((inv) => String(inv?.id || '') === invoiceId)
+        : null;
+      if (!invoice) {
+        return res.status(404).json({ ok: false, error: 'Invoice not found in cloud yet. Please wait a moment and try again.' });
+      }
+
       from = 'InvoiceProIn <billing@invoiceproin.com>';
-      const companyName = escapeHtml(String(data.companyName || 'Business').slice(0, 120));
-      const clientName = escapeHtml(String(data.clientName || 'Valued Client').slice(0, 120));
-      const docTitle = escapeHtml(String(data.documentTitle || 'Tax Invoice').slice(0, 60));
-      const invNum = escapeHtml(String(data.invoiceNumber || '').slice(0, 40));
-      const issueDate = escapeHtml(String(data.issueDate || '').slice(0, 30));
-      const dueDate = escapeHtml(String(data.dueDate || '').slice(0, 30));
-      const grandTotal = Number(data.grandTotal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-      const balanceDue = Number(data.balanceDue ?? data.grandTotal ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-      const upiId = data.upiId ? escapeHtml(String(data.upiId).slice(0, 80)) : '';
-      if (data.companyEmail && EMAIL_RE.test(String(data.companyEmail))) {
-        replyTo = String(data.companyEmail).trim();
+      const rawCompanyName = stripCrLf(snapshot.details?.name || 'Business').slice(0, 120);
+      const companyName = escapeHtml(rawCompanyName);
+      const clientName = escapeHtml(stripCrLf(invoice.client?.name || 'Valued Client').slice(0, 120));
+      const rawDocTitle = stripCrLf(data.documentTitle || 'Tax Invoice').slice(0, 60);
+      const allowedDocTitles = new Set(['Tax Invoice', 'Invoice', 'Proforma Invoice', 'Delivery Challan', 'Credit Note', 'Debit Note', 'Quotation']);
+      const safeDocTitle = allowedDocTitles.has(rawDocTitle) ? rawDocTitle : 'Tax Invoice';
+      const docTitle = escapeHtml(safeDocTitle);
+      const rawInvNum = stripCrLf(invoice.invoiceNumber || '').slice(0, 40);
+      const invNum = escapeHtml(rawInvNum);
+      const issueDate = escapeHtml(stripCrLf(invoice.issueDate || '').slice(0, 30));
+      const dueDate = escapeHtml(stripCrLf(invoice.dueDate || '').slice(0, 30));
+      const grandTotalNum = Math.max(0, Number(invoice.grandTotal) || 0);
+      const balanceDueNum = computeInvoiceBalanceDue(invoice);
+      const grandTotal = grandTotalNum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const balanceDue = balanceDueNum.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const rawUpi = String(snapshot.details?.upiId || '').trim();
+      const upiId = /^[\w.-]{2,64}@[\w.-]{2,32}$/.test(rawUpi) ? escapeHtml(rawUpi) : '';
+
+      if (snapshot.details?.email && EMAIL_RE.test(String(snapshot.details.email).trim())) {
+        replyTo = String(snapshot.details.email).trim();
       } else if (authUser.email && EMAIL_RE.test(authUser.email)) {
         replyTo = authUser.email;
       }
-      subject = `${docTitle} ${invNum} from ${companyName} — ₹${grandTotal}`;
+      subject = stripCrLf(`${safeDocTitle} ${rawInvNum} from ${rawCompanyName} — ₹${grandTotal}`).slice(0, 180);
       html = `
         <div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#0f172a;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;">
           <h2 style="margin:0 0 6px;color:#0f172a;">${docTitle} ${invNum}</h2>
@@ -622,17 +752,17 @@ app.post('/send-email', rateLimit('send-email', 10, 10 * 60 * 1000), async (req,
           <p style="font-size:12px;color:#64748b;margin-top:20px;">Reply directly to this email to contact ${companyName}. Powered by <a href="https://www.invoiceproin.com" style="color:#4f46e5;text-decoration:none;">InvoiceProIn</a>.</p>
         </div>`;
     } else {
-      return res.status(400).json({ error: 'Unsupported email template type' });
+      return res.status(400).json({ ok: false, error: 'Unsupported email template type' });
     }
 
     const result = await sendViaResend({ from, to: recipient, replyTo, subject, html });
     if (!result.ok && !result.skipped) {
-      return res.status(result.status || 502).json({ error: result.error || 'Failed to send email' });
+      return res.status(result.status || 502).json({ ok: false, error: 'Failed to send email.' });
     }
     return res.status(200).json(result);
   } catch (err) {
-    const status = err.status || 500;
-    return res.status(status).json({ error: err.message || 'Email dispatch error' });
+    console.error('[send-email]', err.message);
+    return sendSafeError(res, err, 'Email dispatch error.');
   }
 });
 
@@ -644,11 +774,28 @@ app.post('/workspace/load', rateLimit('workspace-load', 60, 5 * 60 * 1000), asyn
     const zcql = catalystApp.zcql();
 
     const safeUid = escapeZcql(uid);
-    const chunks = await zcqlSelectAll(
-      zcql,
-      `SELECT ROWID, company_id, chunk_index, sync_version, payload FROM workspace_chunks WHERE owner_id = '${safeUid}'`,
-      'workspace_chunks'
-    );
+    const [chunks, ownerRows] = await Promise.all([
+      zcqlSelectAll(
+        zcql,
+        `SELECT ROWID, company_id, chunk_index, sync_version, payload FROM workspace_chunks WHERE owner_id = '${safeUid}'`,
+        'workspace_chunks'
+      ),
+      zcqlSelectAll(
+        zcql,
+        `SELECT ROWID, details, subscription FROM companies WHERE owner_id = '${safeUid}'`,
+        'companies'
+      ),
+    ]);
+
+    const authSubByCompanyId = new Map();
+    for (const r of ownerRows) {
+      const d = parseJsonSafe(r.details, {});
+      const sub = parseJsonSafe(r.subscription, null);
+      if (sub) {
+        if (d.original_id) authSubByCompanyId.set(String(d.original_id), sub);
+        authSubByCompanyId.set(`comp_${r.ROWID}`, sub);
+      }
+    }
 
     if (chunks.length === 0) {
       return res.status(200).json({ ok: true, uid, companies: [] });
@@ -667,7 +814,7 @@ app.post('/workspace/load', rateLimit('workspace-load', 60, 5 * 60 * 1000), asyn
     }
 
     const companies = [];
-    for (const [, verMap] of byCompany.entries()) {
+    for (const [cid, verMap] of byCompany.entries()) {
       const sortedVersions = Array.from(verMap.keys()).sort((a, b) => parseVersionTs(b) - parseVersionTs(a));
       for (const ver of sortedVersions) {
         const ordered = verMap.get(ver).sort((a, b) => Number(a.chunk_index) - Number(b.chunk_index));
@@ -675,7 +822,12 @@ app.post('/workspace/load', rateLimit('workspace-load', 60, 5 * 60 * 1000), asyn
         try {
           const parsed = JSON.parse(joined);
           if (parsed && typeof parsed === 'object' && parsed.id && parsed.details) {
-            companies.push({ ...parsed, ownerId: uid });
+            const serverSub = authSubByCompanyId.get(String(parsed.id)) || authSubByCompanyId.get(cid);
+            companies.push({
+              ...parsed,
+              ownerId: uid,
+              ...(serverSub ? { subscription: serverSub } : {}),
+            });
             break;
           }
         } catch {
@@ -686,9 +838,8 @@ app.post('/workspace/load', rateLimit('workspace-load', 60, 5 * 60 * 1000), asyn
 
     return res.status(200).json({ ok: true, uid, companies });
   } catch (err) {
-    const status = err.status || 500;
-    console.error('[workspace/load]', status, err.message);
-    return res.status(status).json({ ok: false, error: err.message || 'Failed to load workspace' });
+    console.error('[workspace/load]', err.message);
+    return sendSafeError(res, err, 'Failed to load workspace.');
   }
 });
 
@@ -766,14 +917,32 @@ app.post('/workspace/save', rateLimit('workspace-save', 60, 5 * 60 * 1000), asyn
 
       const incomingCount = Number(rawCompany.subscription?.invoiceCount);
       const actualInvoicesLen = Array.isArray(rawCompany.invoices) ? rawCompany.invoices.length : 0;
+      const serverPaidActive = hasActivePaidPlan(serverSub);
+      const serverLimit = serverPaidActive ? Math.max(5, Number(serverSub.invoiceLimit) || 5) : 5;
+      const serverAddon = Math.max(0, Number(serverSub.addonInvoices) || 0);
+      const effectiveLimit = serverPaidActive ? serverLimit + serverAddon : 5;
+
+      // Enforce server-side invoice creation quota on net-new invoices (edits/deletions always permitted)
+      const prevCount = Math.max(0, Number(serverSub.invoiceCount) || 0);
+      if (actualInvoicesLen > effectiveLimit && actualInvoicesLen > prevCount) {
+        // Check against stored snapshot so legitimate legacy/restored records aren't broken on edits
+        const storedSnap = existingRow ? await loadLatestCompanySnapshot(zcql, uid, companyId) : null;
+        const storedLen = Array.isArray(storedSnap?.invoices) ? storedSnap.invoices.length : 0;
+        if (actualInvoicesLen > storedLen) {
+          return res.status(403).json({
+            ok: false,
+            code: 'QUOTA_EXCEEDED',
+            error: `Invoice limit reached (${effectiveLimit}). Please upgrade your plan to save more invoices.`
+          });
+        }
+      }
+
       const safeInvoiceCount = Math.max(
-        Number(serverSub.invoiceCount) || 0,
-        Number.isFinite(incomingCount) && incomingCount >= 0 ? Math.floor(incomingCount) : 0,
-        actualInvoicesLen
+        prevCount,
+        Number.isFinite(incomingCount) && incomingCount >= 0 ? Math.floor(incomingCount) : 0
       );
 
       const incomingAddon = Number(rawCompany.subscription?.addonInvoices);
-      const serverAddon = Math.max(0, Number(serverSub.addonInvoices) || 0);
       // Allow client to decrement add-on usage on invoice creation, NEVER increase above server balance
       const safeAddonInvoices = Number.isFinite(incomingAddon)
         ? Math.min(serverAddon, Math.max(0, Math.floor(incomingAddon)))
@@ -833,9 +1002,8 @@ app.post('/workspace/save', rateLimit('workspace-save', 60, 5 * 60 * 1000), asyn
 
     return res.status(200).json({ ok: true, uid, saved: savedCount, syncedAt, subscriptions: authoritativeSubscriptions });
   } catch (err) {
-    const status = err.status || 500;
-    console.error('[workspace/save]', status, err.message);
-    return res.status(status).json({ ok: false, error: err.message || 'Failed to save workspace' });
+    console.error('[workspace/save]', err.message);
+    return sendSafeError(res, err, 'Failed to save workspace.');
   }
 });
 
@@ -872,15 +1040,15 @@ app.post('/workspace/activate-subscription', rateLimit('activate-sub', 20, 10 * 
     }
 
     const planId = orderData.order_tags?.plan_id || null;
-    const plan = planId ? OFFICIAL_PLANS[planId] : null;
+    const plan = getOfficialPlan(planId);
     if (!plan) {
       return res.status(400).json({ ok: false, error: 'Order is missing a valid subscription plan tag.' });
     }
-    if (Number(orderData.order_amount) < plan.amount) {
-      return res.status(402).json({ ok: false, error: 'Paid amount does not match official plan price.' });
+    if (orderData.order_currency !== 'INR' || Number(orderData.order_amount) < plan.amount) {
+      return res.status(402).json({ ok: false, error: 'Paid amount or currency does not match official plan price.' });
     }
-    // If the order was tagged with a Firebase UID, ensure only that user can redeem it
-    if (orderData.order_tags?.uid && orderData.order_tags.uid !== authUser.uid) {
+    // Fail-closed ownership check — reject untagged or cross-account orders
+    if (!orderData.order_tags?.uid || orderData.order_tags.uid !== authUser.uid) {
       return res.status(403).json({ ok: false, error: 'This payment order belongs to a different account.' });
     }
 
@@ -888,9 +1056,10 @@ app.post('/workspace/activate-subscription', rateLimit('activate-sub', 20, 10 * 
     const zcql = catalystApp.zcql();
     const companiesTable = catalystApp.datastore().table('companies');
     const chunksTable = catalystApp.datastore().table('workspace_chunks');
+    const ordersTable = catalystApp.datastore().table('payment_orders');
     const safeUid = escapeZcql(authUser.uid);
 
-    // 2. Load all owner companies rows to enforce replay protection across ALL workspaces of this user
+    // 2. Load owner companies rows & find target company
     const ownerRows = await zcqlSelectAll(
       zcql,
       `SELECT ROWID, owner_id, gstin, details, subscription FROM companies WHERE owner_id = '${safeUid}'`,
@@ -917,27 +1086,47 @@ app.post('/workspace/activate-subscription', rateLimit('activate-sub', 20, 10 * 
     }
 
     const currentSub = parseJsonSafe(targetRow.subscription, { ...DEFAULT_SUBSCRIPTION });
+    const isAddon = plan.months === 0;
+    const now = new Date();
+    const existingPeriodEnd = currentSub.currentPeriodEnd ? new Date(currentSub.currentPeriodEnd) : null;
+    const activePaid = hasActivePaidPlan(currentSub);
+
+    if (isAddon && !activePaid) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Add-on packs require an active paid plan. Please contact support@invoiceproin.com with your Order ID.',
+      });
+    }
+
+    // 3. Atomic replay lock: claim order_id in permanent payment_orders table (UNIQUE constraint)
+    //    BEFORE granting credits — prevents delete-company replay, 50-item eviction, and TOCTOU double-spend.
+    let claimedOrderRow = null;
+    try {
+      claimedOrderRow = await ordersTable.insertRow({
+        order_id: cleanOrderId,
+        owner_id: authUser.uid,
+        company_id: cleanCompanyId,
+        plan_id: plan.id,
+        amount: Number(orderData.order_amount),
+        currency: 'INR',
+        status: 'pending_apply',
+      });
+    } catch (lockErr) {
+      const msg = String(lockErr?.message || lockErr || '');
+      if (/unique|duplicate|already exists/i.test(msg)) {
+        return res.status(409).json({
+          ok: false,
+          code: 'ORDER_ALREADY_APPLIED',
+          error: 'This payment order has already been applied to your account.',
+        });
+      }
+      throw lockErr;
+    }
+
     const updatedProcessedIds = [
       ...(Array.isArray(currentSub.processedOrderIds) ? currentSub.processedOrderIds : []),
       cleanOrderId,
     ].slice(-50);
-
-    const isAddon = plan.months === 0;
-    const now = new Date();
-    const existingPeriodEnd = currentSub.currentPeriodEnd ? new Date(currentSub.currentPeriodEnd) : null;
-    const hasActivePaidPlan =
-      currentSub.plan &&
-      currentSub.plan !== 'free' &&
-      existingPeriodEnd &&
-      !isNaN(existingPeriodEnd.getTime()) &&
-      existingPeriodEnd.getTime() > now.getTime();
-
-    if (isAddon && !hasActivePaidPlan) {
-      return res.status(400).json({
-        ok: false,
-        error: 'Add-on packs require an active paid plan. Your payment will be applied once an active plan is enabled — please contact support@invoiceproin.com.',
-      });
-    }
 
     let updatedSub;
     let validUntilIso;
@@ -956,13 +1145,22 @@ app.post('/workspace/activate-subscription', rateLimit('activate-sub', 20, 10 * 
       receiptCredits = newAddonTotal;
       validUntilIso = currentSub.currentPeriodEnd;
     } else {
-      const endDate = new Date();
+      // Extend from remaining paid period end if renewing same/higher active plan (never discard paid days!)
+      const tierRank = { free: 0, basic: 1, standard: 2, premium: 3 };
+      const currentRank = tierRank[currentSub.plan] || 0;
+      const newRank = tierRank[plan.id] || 0;
+      const baseDate = activePaid && existingPeriodEnd && newRank >= currentRank
+        ? existingPeriodEnd
+        : now;
+      const endDate = new Date(baseDate.getTime());
       endDate.setMonth(endDate.getMonth() + plan.months);
       validUntilIso = endDate.toISOString();
+
+      // Reset cycle invoiceCount on fresh/renewed paid billing period so paying customers get full quota!
       updatedSub = {
         plan: plan.id,
         status: 'active',
-        invoiceCount: Math.max(0, Number(currentSub.invoiceCount) || 0),
+        invoiceCount: 0,
         invoiceLimit: plan.invoiceLimit,
         addonInvoices: Math.max(0, Number(currentSub.addonInvoices) || 0),
         currentPeriodEnd: validUntilIso,
@@ -974,11 +1172,15 @@ app.post('/workspace/activate-subscription', rateLimit('activate-sub', 20, 10 * 
       receiptCredits = plan.invoiceLimit;
     }
 
-    // 3. Persist authoritative subscription to BOTH companies table and workspace_chunks
+    // 4. Persist authoritative subscription to BOTH companies table and workspace_chunks
     await companiesTable.updateRow({
       ROWID: targetRow.ROWID,
       subscription: JSON.stringify(updatedSub).slice(0, 9500),
     });
+
+    if (claimedOrderRow?.ROWID) {
+      await ordersTable.updateRow({ ROWID: claimedOrderRow.ROWID, status: 'applied' }).catch(() => {});
+    }
 
     const snapshot = await loadLatestCompanySnapshot(zcql, authUser.uid, cleanCompanyId);
     if (snapshot) {
@@ -1016,9 +1218,8 @@ app.post('/workspace/activate-subscription', rateLimit('activate-sub', 20, 10 * 
       orderId: cleanOrderId,
     });
   } catch (err) {
-    const status = err.status || 500;
-    console.error('[workspace/activate-subscription]', status, err.message);
-    return res.status(status).json({ ok: false, error: err.message || 'Failed to activate subscription' });
+    console.error('[workspace/activate-subscription]', err.message);
+    return sendSafeError(res, err, 'Failed to activate subscription.');
   }
 });
 
@@ -1071,8 +1272,8 @@ app.post('/workspace/subscription-status', rateLimit('sub-status', 20, 10 * 60 *
 
     return res.status(200).json({ ok: true, subscription: updatedSub });
   } catch (err) {
-    const status = err.status || 500;
-    return res.status(status).json({ ok: false, error: err.message || 'Failed to update subscription status' });
+    console.error('[workspace/subscription-status]', err.message);
+    return sendSafeError(res, err, 'Failed to update subscription status.');
   }
 });
 
@@ -1121,9 +1322,8 @@ app.post('/workspace/upload-asset', rateLimit('upload-asset', 20, 10 * 60 * 1000
       key: objectKey
     });
   } catch (err) {
-    const status = err.status || 500;
-    console.error('[workspace/upload-asset]', status, err.message);
-    return res.status(status).json({ ok: false, error: err.message || 'Failed to upload image' });
+    console.error('[workspace/upload-asset]', err.message);
+    return sendSafeError(res, err, 'Failed to upload image.');
   }
 });
 
@@ -1163,20 +1363,16 @@ app.post('/workspace/delete-company', rateLimit('delete-company', 10, 10 * 60 * 
 
     return res.status(200).json({ ok: true, deleted: companyId });
   } catch (err) {
-    const status = err.status || 500;
-    return res.status(status).json({ ok: false, error: err.message || 'Failed to delete company' });
+    console.error('[workspace/delete-company]', err.message);
+    return sendSafeError(res, err, 'Failed to delete company.');
   }
 });
 
-// Root / health check
+// Root / health check (minimal surface — never leak env or credential flags)
 app.get('/', (req, res) => {
   res.json({
     status: 'ok',
     service: 'cashfree_api',
-    environment: CASHFREE_ENV,
-    appIdConfigured: Boolean(CASHFREE_APP_ID),
-    emailConfigured: Boolean(RESEND_API_KEY),
-    cloudSyncConfigured: Boolean(catalystSdk)
   });
 });
 
