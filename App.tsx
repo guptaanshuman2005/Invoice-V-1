@@ -54,7 +54,7 @@ const emptyCompanyDetails: CompanyDetails = {
 
 const defaultCompany: Omit<Company, 'id' | 'ownerId'> = {
     details: { ...emptyCompanyDetails, name: 'My First Company' },
-    bankAccounts: [], clients: [], items: [], transporters: [], invoices: [], quotations: [], recurringInvoices: [], stockHistory: []
+    bankAccounts: [], clients: [], items: [], transporters: [], invoices: [], quotations: [], recurringInvoices: [], stockHistory: [], expenses: []
 };
 
 const emptyDraftInvoice: DraftInvoice = {
@@ -607,7 +607,7 @@ const App: React.FC = () => {
           id: `comp_${Date.now()}`,
           ownerId: currentUser.id,
           details: companyDetails,
-          bankAccounts: [], clients: [], items: [], transporters: [], invoices: [], quotations: [], recurringInvoices: [], stockHistory: []
+          bankAccounts: [], clients: [], items: [], transporters: [], invoices: [], quotations: [], recurringInvoices: [], stockHistory: [], expenses: []
       };
       setCompanies([...companies, newCompany]);
       setActiveCompanyId(newCompany.id);

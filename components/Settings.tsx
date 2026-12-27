@@ -109,9 +109,9 @@ const Settings: React.FC<SettingsProps> = ({
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
       trackEvent('export_workspace_backup', {
-        invoices: activeCompany.invoices.length,
-        clients: activeCompany.clients.length,
-        items: activeCompany.items.length,
+        invoices: activeCompany.invoices?.length || 0,
+        clients: activeCompany.clients?.length || 0,
+        items: activeCompany.items?.length || 0,
       });
       toast.success('Full workspace backup downloaded!');
     } catch (err) {
@@ -1111,11 +1111,11 @@ const Settings: React.FC<SettingsProps> = ({
 
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-6">
                 {[
-                  { label: 'Invoices', count: activeCompany.invoices.length },
-                  { label: 'Clients', count: activeCompany.clients.length },
+                  { label: 'Invoices', count: activeCompany.invoices?.length || 0 },
+                  { label: 'Clients', count: activeCompany.clients?.length || 0 },
                   { label: 'Quotations', count: activeCompany.quotations?.length || 0 },
-                  { label: 'Inventory Items', count: activeCompany.items.length },
-                  { label: 'Expenses', count: activeCompany.expenses.length },
+                  { label: 'Inventory Items', count: activeCompany.items?.length || 0 },
+                  { label: 'Expenses', count: activeCompany.expenses?.length || 0 },
                 ].map((stat) => (
                   <div key={stat.label} className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-700/60">
                     <div className="text-2xl font-bold text-slate-900 dark:text-white tabular-nums">{stat.count}</div>
@@ -1200,7 +1200,7 @@ const Settings: React.FC<SettingsProps> = ({
                 <div className="flex justify-between">
                   <span className="text-slate-500">Records</span>
                   <span className="font-medium text-slate-700 dark:text-slate-300">
-                    {pendingRestore.company.invoices.length} invoices · {pendingRestore.company.clients.length} clients · {pendingRestore.company.items.length} items · {pendingRestore.company.expenses.length} expenses
+                    {(pendingRestore.company.invoices?.length || 0)} invoices · {(pendingRestore.company.clients?.length || 0)} clients · {(pendingRestore.company.items?.length || 0)} items · {(pendingRestore.company.expenses?.length || 0)} expenses
                   </span>
                 </div>
               </div>

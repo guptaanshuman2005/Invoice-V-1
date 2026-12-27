@@ -21,6 +21,22 @@ const parseJSON = <T,>(str: any, fallback: T): T => {
   }
 };
 
+function normalizeCompany(c: Company, fallbackOwnerId?: string): Company {
+  return {
+    ...c,
+    ownerId: !c.ownerId || c.ownerId === 'default' || c.ownerId === 'guest' ? (fallbackOwnerId || c.ownerId) : c.ownerId,
+    bankAccounts: Array.isArray(c.bankAccounts) ? c.bankAccounts : [],
+    clients: Array.isArray(c.clients) ? c.clients : [],
+    items: Array.isArray(c.items) ? c.items : [],
+    transporters: Array.isArray(c.transporters) ? c.transporters : [],
+    invoices: Array.isArray(c.invoices) ? c.invoices : [],
+    quotations: Array.isArray(c.quotations) ? c.quotations : [],
+    recurringInvoices: Array.isArray(c.recurringInvoices) ? c.recurringInvoices : [],
+    stockHistory: Array.isArray(c.stockHistory) ? c.stockHistory : [],
+    expenses: Array.isArray(c.expenses) ? c.expenses : [],
+  };
+}
+
 function loadCachedCompanies(storageKey: string, userId?: string): Company[] {
   if (!userId) return [];
   try {
@@ -50,11 +66,7 @@ function loadCachedCompanies(storageKey: string, userId?: string): Company[] {
     }
 
     if (Array.isArray(parsed) && parsed.length > 0) {
-      return parsed.map((c) =>
-        !c.ownerId || c.ownerId === 'default' || c.ownerId === 'guest'
-          ? { ...c, ownerId: userId }
-          : c
-      );
+      return parsed.map((c) => normalizeCompany(c, userId));
     }
     return [];
   } catch {
@@ -209,8 +221,9 @@ export function useCatalystCompanies(
 
       if (cloudCompanies.length > 0) {
         // Authoritative Cloud state wins across all domains & devices!
-        setCompaniesState(cloudCompanies);
-        persistLocalCache(storageKey, userId, cloudCompanies);
+        const normalizedCloud = cloudCompanies.map((c) => normalizeCompany(c, userId));
+        setCompaniesState(normalizedCloud);
+        persistLocalCache(storageKey, userId, normalizedCloud);
       } else if (cached.length > 0) {
         // Cloud has no records yet for this user -> auto-migrate local cache to Catalyst Cloud once!
         const migrated = await pushToCloud(cached, userId);
