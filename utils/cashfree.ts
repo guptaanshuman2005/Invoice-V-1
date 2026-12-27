@@ -3,15 +3,20 @@
  * Supports Cashfree JS SDK v3 with Sandbox & Production modes
  */
 
+export type SubscriptionPlanId = 'basic' | 'standard' | 'premium';
+export type AddonPackId = 'addon_50' | 'addon_200' | 'addon_500';
+export type CashfreePlanId = SubscriptionPlanId | AddonPackId;
+
 export interface SubscriptionPlan {
-  id: 'basic' | 'standard' | 'premium';
+  id: CashfreePlanId;
   name: string;
   amount: number; // in INR
-  billingPeriod: 'monthly' | 'quarterly' | 'yearly';
+  billingPeriod: 'monthly' | 'quarterly' | 'yearly' | 'one-time';
   invoiceLimit: number;
+  isAddon?: boolean;
 }
 
-export const SUBSCRIPTION_PLANS: Record<'basic' | 'standard' | 'premium', SubscriptionPlan> = {
+export const SUBSCRIPTION_PLANS: Record<SubscriptionPlanId, SubscriptionPlan> = {
   basic: {
     id: 'basic',
     name: 'Basic',
@@ -33,6 +38,38 @@ export const SUBSCRIPTION_PLANS: Record<'basic' | 'standard' | 'premium', Subscr
     billingPeriod: 'yearly',
     invoiceLimit: 1000,
   },
+};
+
+export const ADDON_PACKS: Record<AddonPackId, SubscriptionPlan> = {
+  addon_50: {
+    id: 'addon_50',
+    name: '+50 Invoices Pack',
+    amount: 29,
+    billingPeriod: 'one-time',
+    invoiceLimit: 50,
+    isAddon: true,
+  },
+  addon_200: {
+    id: 'addon_200',
+    name: '+200 Invoices Pack',
+    amount: 89,
+    billingPeriod: 'one-time',
+    invoiceLimit: 200,
+    isAddon: true,
+  },
+  addon_500: {
+    id: 'addon_500',
+    name: '+500 Invoices Pack',
+    amount: 199,
+    billingPeriod: 'one-time',
+    invoiceLimit: 500,
+    isAddon: true,
+  },
+};
+
+export const ALL_PLANS: Record<CashfreePlanId, SubscriptionPlan> = {
+  ...SUBSCRIPTION_PLANS,
+  ...ADDON_PACKS,
 };
 
 declare global {
@@ -98,7 +135,7 @@ export interface VerifiedOrderResult {
   orderId: string;
   orderStatus: string;
   orderAmount: number;
-  planId: 'basic' | 'standard' | 'premium' | null;
+  planId: CashfreePlanId | null;
 }
 
 /**
@@ -106,7 +143,7 @@ export interface VerifiedOrderResult {
  */
 export async function verifyCashfreeOrder(
   orderId: string,
-  expectedPlanId?: 'basic' | 'standard' | 'premium'
+  expectedPlanId?: CashfreePlanId
 ): Promise<VerifiedOrderResult | null> {
   if (!/^[a-zA-Z0-9_-]{1,50}$/.test(orderId)) return null;
   const { verifyOrderBaseUrl } = getCashfreeApiUrls();
@@ -116,12 +153,8 @@ export async function verifyCashfreeOrder(
     if (!res.ok) return null;
     const data = await res.json();
 
-    const rawPlanId = (data.plan_id || data.order_tags?.plan_id || expectedPlanId || null) as
-      | 'basic'
-      | 'standard'
-      | 'premium'
-      | null;
-    const plan = rawPlanId ? SUBSCRIPTION_PLANS[rawPlanId] : null;
+    const rawPlanId = (data.plan_id || data.order_tags?.plan_id || expectedPlanId || null) as CashfreePlanId | null;
+    const plan = rawPlanId && rawPlanId in ALL_PLANS ? ALL_PLANS[rawPlanId] : null;
     const amount = Number(data.order_amount) || 0;
     const amountValid = plan ? amount >= plan.amount : amount > 0;
     const paid = data.order_status === 'PAID' && amountValid;
@@ -150,20 +183,21 @@ export async function initiateCashfreePayment({
   onSuccess,
   onFailure,
 }: {
-  planId: 'basic' | 'standard' | 'premium';
+  planId: CashfreePlanId;
   customerName: string;
   customerEmail: string;
   customerPhone?: string;
   onSuccess: (orderId: string, plan: SubscriptionPlan) => void;
   onFailure: (err: any) => void;
 }): Promise<void> {
-  const plan = SUBSCRIPTION_PLANS[planId];
+  const plan = ALL_PLANS[planId];
   if (!plan) {
     onFailure(new Error(`Invalid subscription plan: ${planId}`));
     return;
   }
 
-  const orderId = `order_sub_${plan.id}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+  const prefix = plan.isAddon ? 'order_addon_' : 'order_sub_';
+  const orderId = `${prefix}${plan.id}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
   const cleanPhone = customerPhone.replace(/[^0-9]/g, '').slice(-10) || '9999999999';
   const cleanCustomerId = (customerEmail ? customerEmail.replace(/[^a-zA-Z0-9_-]/g, '_') : 'guest_cust').slice(0, 50);
 

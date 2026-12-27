@@ -959,7 +959,7 @@ const Settings: React.FC<SettingsProps> = ({
                               <div className="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-4 mb-6 border border-slate-100 dark:border-slate-700">
                                   <div className="flex justify-between items-center mb-1">
                                       <span className="text-sm text-slate-500 dark:text-slate-400">
-                                        {isCancelled ? 'Benefits Expire On' : 'Renews On'}
+                                        {isCancelled ? 'Benefits Expire On' : 'Valid Until'}
                                       </span>
                                       <span className="text-sm font-bold text-slate-900 dark:text-white">
                                           {periodEnd.toLocaleDateString()}
@@ -967,7 +967,7 @@ const Settings: React.FC<SettingsProps> = ({
                                   </div>
                                   {isCancelled && isPeriodValid && (
                                     <p className="text-xs text-amber-600 dark:text-amber-400 mt-2 font-medium">
-                                      Your paid invoice quota remains fully usable until {periodEnd.toLocaleDateString()}. After this date, your plan will revert to Free (5 invoices limit).
+                                      Your paid invoice quota remains fully usable until {periodEnd.toLocaleDateString()}. After this date, your base plan reverts to Free (5 invoices) while any purchased add-on invoice packs never expire.
                                     </p>
                                   )}
                               </div>
@@ -1013,7 +1013,7 @@ const Settings: React.FC<SettingsProps> = ({
                                               status: 'active' as const
                                           };
                                           updateCompany({ ...activeCompany, subscription: updatedSub });
-                                          toast.success('Subscription reactivated! Auto-renewal restored.');
+                                          toast.success('Subscription reactivated! Plan benefits restored through your current cycle.');
                                           trackEvent('reactivate_subscription', { companyId: activeCompany.id, plan: sub.plan });
                                       }}
                                   >

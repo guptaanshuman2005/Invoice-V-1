@@ -38,7 +38,7 @@ import { getFirebaseSession, onFirebaseAuthStateChange, signOutFirebase } from '
 import { trackPageView, trackEvent } from './utils/analytics';
 import { toast } from 'sonner';
 import { checkInvoiceQuota } from './utils/subscriptionUtils';
-import { verifyCashfreeOrder, SUBSCRIPTION_PLANS } from './utils/cashfree';
+import { verifyCashfreeOrder, ALL_PLANS, CashfreePlanId } from './utils/cashfree';
 
 const simpleHash = (s: string) => {
     let h = 0;
@@ -317,8 +317,8 @@ const App: React.FC = () => {
     trackPageView(seoKey);
   }, [activeView, isNotFoundRoute, showAuth, currentUser, isDemoMode]);
 
-  // Replay-protected subscription activation helper
-  const activatePaidSubscription = (planId: 'basic' | 'standard' | 'premium', orderId: string) => {
+  // Replay-protected subscription & non-expiring add-on activation helper
+  const activatePaidSubscription = (planId: CashfreePlanId, orderId: string) => {
     if (!activeCompany) return false;
     const processedKey = 'invoicepro_processed_orders';
     let localProcessed: string[] = [];
@@ -336,30 +336,61 @@ const App: React.FC = () => {
       return false;
     }
 
-    const plan = SUBSCRIPTION_PLANS[planId];
+    const plan = ALL_PLANS[planId];
     if (!plan) return false;
 
-    const months = { basic: 1, standard: 3, premium: 12 };
-    const endDate = new Date();
-    endDate.setMonth(endDate.getMonth() + (months[planId] || 1));
+    const currentSub = activeCompany.subscription || {
+      plan: 'free' as const,
+      status: 'active' as const,
+      invoiceCount: 0,
+      invoiceLimit: 5,
+      addonInvoices: 0,
+    };
 
     const updatedProcessedIds = [
-      ...(activeCompany.subscription?.processedOrderIds || []),
+      ...(currentSub.processedOrderIds || []),
       orderId,
     ].slice(-50);
 
-    const updatedCompany: Company = {
-      ...activeCompany,
-      subscription: {
-        plan: planId,
-        status: 'active',
-        invoiceCount: activeCompany.subscription?.invoiceCount || 0,
-        invoiceLimit: plan.invoiceLimit,
-        addonInvoices: activeCompany.subscription?.addonInvoices || 0,
-        currentPeriodEnd: endDate.toISOString(),
+    let updatedSub: Company['subscription'];
+    let validUntilIso: string | undefined;
+    let displayPlanName: string;
+    let receiptCredits: number;
+
+    if (plan.isAddon) {
+      // One-time add-on pack: NEVER overwrites current plan or expiry, stacks forever!
+      const newAddonTotal = (currentSub.addonInvoices || 0) + plan.invoiceLimit;
+      updatedSub = {
+        ...currentSub,
+        addonInvoices: newAddonTotal,
         lastOrderId: orderId,
         processedOrderIds: updatedProcessedIds,
-      },
+      };
+      displayPlanName = `${plan.name} (One-Time, Never Expires)`;
+      receiptCredits = newAddonTotal;
+      validUntilIso = undefined;
+    } else {
+      const months: Record<string, number> = { basic: 1, standard: 3, premium: 12 };
+      const endDate = new Date();
+      endDate.setMonth(endDate.getMonth() + (months[planId] || 1));
+      validUntilIso = endDate.toISOString();
+      updatedSub = {
+        plan: planId as 'basic' | 'standard' | 'premium',
+        status: 'active',
+        invoiceCount: currentSub.invoiceCount || 0,
+        invoiceLimit: plan.invoiceLimit,
+        addonInvoices: currentSub.addonInvoices || 0,
+        currentPeriodEnd: validUntilIso,
+        lastOrderId: orderId,
+        processedOrderIds: updatedProcessedIds,
+      };
+      displayPlanName = `${plan.name} (${plan.billingPeriod})`;
+      receiptCredits = plan.invoiceLimit;
+    }
+
+    const updatedCompany: Company = {
+      ...activeCompany,
+      subscription: updatedSub,
     };
 
     try {
@@ -367,13 +398,17 @@ const App: React.FC = () => {
     } catch {}
 
     handleUpdateCompany(updatedCompany);
-    trackEvent('subscription_activated', { plan: planId, orderId, amount: plan.amount });
-    setPaymentConfirmation({
-      planName: `${plan.name} (${plan.billingPeriod})`,
-      amount: plan.amount,
-      invoiceLimit: plan.invoiceLimit,
+    trackEvent(plan.isAddon ? 'addon_activated' : 'subscription_activated', {
+      plan: planId,
       orderId,
-      validUntil: endDate.toISOString(),
+      amount: plan.amount,
+    });
+    setPaymentConfirmation({
+      planName: displayPlanName,
+      amount: plan.amount,
+      invoiceLimit: receiptCredits,
+      orderId,
+      validUntil: validUntilIso,
     });
 
     // Fire-and-forget branded payment receipt email via Resend
@@ -382,11 +417,11 @@ const App: React.FC = () => {
       sendPaymentReceiptEmail({
         to: receiptEmail,
         customerName: currentUser?.name || activeCompany.details.name,
-        planName: `${plan.name} (${plan.billingPeriod})`,
+        planName: displayPlanName,
         amount: plan.amount,
         orderId,
-        invoiceLimit: plan.invoiceLimit,
-        validUntil: endDate.toISOString(),
+        invoiceLimit: receiptCredits,
+        validUntil: validUntilIso,
       }).catch(() => {});
     }
     return true;

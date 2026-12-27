@@ -3,14 +3,14 @@ import { CheckCircle2, Sparkles, Check, CreditCard, ShieldCheck, Loader2 } from 
 import Modal from './common/Modal';
 import Button from './common/Button';
 import { trackEvent } from '../utils/analytics';
-import { initiateCashfreePayment, SubscriptionPlan, SUBSCRIPTION_PLANS } from '../utils/cashfree';
+import { initiateCashfreePayment, SubscriptionPlan, CashfreePlanId, ADDON_PACKS } from '../utils/cashfree';
 import { BRAND_CONFIG } from '../utils/brandConfig';
 import { toast } from 'sonner';
 
 interface SubscriptionPromptProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubscribe?: (planId: 'basic' | 'standard' | 'premium', orderId: string) => void;
+  onSubscribe?: (planId: CashfreePlanId, orderId: string) => void;
   customerName?: string;
   customerEmail?: string;
   customerPhone?: string;
@@ -32,7 +32,7 @@ const SubscriptionPrompt: React.FC<SubscriptionPromptProps> = ({
 }) => {
   const [processingPlan, setProcessingPlan] = useState<string | null>(null);
 
-  const handleCashfreeCheckout = async (planId: 'basic' | 'standard' | 'premium') => {
+  const handleCashfreeCheckout = async (planId: CashfreePlanId) => {
     if (isDemoMode) {
       toast.info('Demo Mode active. Please sign in or create an account to subscribe.');
       onClose();
@@ -51,8 +51,12 @@ const SubscriptionPrompt: React.FC<SubscriptionPromptProps> = ({
         customerPhone: customerPhone || '9820012345',
         onSuccess: (orderId: string, plan: SubscriptionPlan) => {
           setProcessingPlan(null);
-          trackEvent('purchase_success', { plan: plan.id, orderId, amount: plan.amount });
-          toast.success(`Payment verified! Upgraded to ${plan.name} plan (${plan.invoiceLimit} invoices).`);
+          trackEvent('purchase_success', { plan: plan.id, orderId, amount: plan.amount, isAddon: Boolean(plan.isAddon) });
+          if (plan.isAddon) {
+            toast.success(`Payment verified! Added ${plan.invoiceLimit} non-expiring invoice credits.`);
+          } else {
+            toast.success(`Payment verified! Upgraded to ${plan.name} plan (${plan.invoiceLimit} invoices).`);
+          }
           if (onSubscribe) {
             onSubscribe(plan.id, orderId);
           }
@@ -332,35 +336,35 @@ const SubscriptionPrompt: React.FC<SubscriptionPromptProps> = ({
           </div>
           
           <div className="grid sm:grid-cols-3 gap-3">
-            <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-900/40">
-              <div>
-                <div className="font-bold text-sm text-slate-900 dark:text-white">+50 Invoices</div>
-                <div className="text-xs text-slate-500">₹29 one-time <span className="text-[10px] text-accent">(₹0.58/inv)</span></div>
-              </div>
-              <span className="text-[11px] font-semibold text-slate-400 border border-slate-200 dark:border-slate-700 px-2 py-1 rounded-lg">
-                Soon
-              </span>
-            </div>
-            
-            <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-900/40">
-              <div>
-                <div className="font-bold text-sm text-slate-900 dark:text-white">+200 Invoices</div>
-                <div className="text-xs text-slate-500">₹89 one-time <span className="text-[10px] text-accent">(₹0.44/inv)</span></div>
-              </div>
-              <span className="text-[11px] font-semibold text-slate-400 border border-slate-200 dark:border-slate-700 px-2 py-1 rounded-lg">
-                Soon
-              </span>
-            </div>
-            
-            <div className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-900/40">
-              <div>
-                <div className="font-bold text-sm text-slate-900 dark:text-white">+500 Invoices</div>
-                <div className="text-xs text-slate-500">₹199 one-time <span className="text-[10px] text-accent">(₹0.39/inv)</span></div>
-              </div>
-              <span className="text-[11px] font-semibold text-slate-400 border border-slate-200 dark:border-slate-700 px-2 py-1 rounded-lg">
-                Soon
-              </span>
-            </div>
+            {(Object.values(ADDON_PACKS) as SubscriptionPlan[]).map((pack) => {
+              const perInvoice = (pack.amount / pack.invoiceLimit).toFixed(2);
+              const isBusy = processingPlan === pack.id;
+              return (
+                <div
+                  key={pack.id}
+                  className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-indigo-500/40 transition-colors flex items-center justify-between gap-2 bg-slate-50/50 dark:bg-slate-900/40"
+                >
+                  <div>
+                    <div className="font-bold text-sm text-slate-900 dark:text-white">+{pack.invoiceLimit} Invoices</div>
+                    <div className="text-xs text-slate-500">
+                      ₹{pack.amount} one-time <span className="text-[10px] text-accent">(₹{perInvoice}/inv)</span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={processingPlan !== null}
+                    onClick={() => handleCashfreeCheckout(pack.id)}
+                    className="shrink-0 text-[11px] font-semibold bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
+                  >
+                    {isBusy ? (
+                      <><Loader2 className="w-3 h-3 animate-spin" /> Wait...</>
+                    ) : (
+                      `Buy ₹${pack.amount}`
+                    )}
+                  </button>
+                </div>
+              );
+            })}
           </div>
         </div>
 
