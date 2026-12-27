@@ -15,6 +15,7 @@ interface SubscriptionPromptProps {
   customerEmail?: string;
   customerPhone?: string;
   currentPlan?: string;
+  isActivePaidPlan?: boolean;
   isDemoMode?: boolean;
   onExitDemoToAuth?: () => void;
 }
@@ -27,16 +28,23 @@ const SubscriptionPrompt: React.FC<SubscriptionPromptProps> = ({
   customerEmail = '',
   customerPhone = '',
   currentPlan = 'free',
+  isActivePaidPlan,
   isDemoMode = false,
   onExitDemoToAuth
 }) => {
   const [processingPlan, setProcessingPlan] = useState<string | null>(null);
+  const canBuyAddons = isActivePaidPlan !== undefined ? isActivePaidPlan : currentPlan !== 'free';
 
   const handleCashfreeCheckout = async (planId: CashfreePlanId) => {
     if (isDemoMode) {
       toast.info('Demo Mode active. Please sign in or create an account to subscribe.');
       onClose();
       if (onExitDemoToAuth) onExitDemoToAuth();
+      return;
+    }
+
+    if (planId.startsWith('addon_') && !canBuyAddons) {
+      toast.info('Add-on packs require an active paid plan (starting at ₹49/month). Choose a plan above first.');
       return;
     }
 
@@ -331,8 +339,13 @@ const SubscriptionPrompt: React.FC<SubscriptionPromptProps> = ({
           <div className="text-center mb-5">
             <h4 className="text-base font-bold text-slate-900 dark:text-white">Need Additional Invoices On Demand?</h4>
             <p className="text-slate-500 dark:text-slate-400 text-xs mt-0.5">
-              Add-on packs never expire. Stack them on top of any plan whenever you need a quick boost.
+              Unused credits roll over on any active paid plan. Paused safely if your plan ends — renew anytime to unlock.
             </p>
+            {!canBuyAddons && (
+              <p className="text-[11px] font-medium text-amber-600 dark:text-amber-400 mt-1.5">
+                Available with any active paid plan (Basic ₹49/mo, Standard ₹129/qtr, or Premium ₹399/yr).
+              </p>
+            )}
           </div>
           
           <div className="grid sm:grid-cols-3 gap-3">
@@ -342,7 +355,7 @@ const SubscriptionPrompt: React.FC<SubscriptionPromptProps> = ({
               return (
                 <div
                   key={pack.id}
-                  className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 hover:border-indigo-500/40 transition-colors flex items-center justify-between gap-2 bg-slate-50/50 dark:bg-slate-900/40"
+                  className={`p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 transition-colors flex items-center justify-between gap-2 bg-slate-50/50 dark:bg-slate-900/40 ${canBuyAddons ? 'hover:border-indigo-500/40' : 'opacity-75'}`}
                 >
                   <div>
                     <div className="font-bold text-sm text-slate-900 dark:text-white">+{pack.invoiceLimit} Invoices</div>
@@ -352,14 +365,21 @@ const SubscriptionPrompt: React.FC<SubscriptionPromptProps> = ({
                   </div>
                   <button
                     type="button"
-                    disabled={processingPlan !== null}
+                    disabled={processingPlan !== null || !canBuyAddons}
                     onClick={() => handleCashfreeCheckout(pack.id)}
-                    className="shrink-0 text-[11px] font-semibold bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1 cursor-pointer"
+                    title={!canBuyAddons ? 'Requires an active paid plan (₹49/mo+)' : `Buy +${pack.invoiceLimit} invoices for ₹${pack.amount}`}
+                    className={`shrink-0 text-[11px] font-semibold px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1 ${
+                      canBuyAddons
+                        ? 'bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white cursor-pointer'
+                        : 'bg-slate-200/80 dark:bg-slate-800 text-slate-500 dark:text-slate-400 cursor-not-allowed'
+                    }`}
                   >
                     {isBusy ? (
                       <><Loader2 className="w-3 h-3 animate-spin" /> Wait...</>
-                    ) : (
+                    ) : canBuyAddons ? (
                       `Buy ₹${pack.amount}`
+                    ) : (
+                      'Paid plan'
                     )}
                   </button>
                 </div>

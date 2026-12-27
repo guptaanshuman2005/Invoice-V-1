@@ -366,7 +366,7 @@ const App: React.FC = () => {
         lastOrderId: orderId,
         processedOrderIds: updatedProcessedIds,
       };
-      displayPlanName = `${plan.name} (One-Time, Never Expires)`;
+      displayPlanName = `${plan.name} (Rollover on Active Plan)`;
       receiptCredits = newAddonTotal;
       validUntilIso = undefined;
     } else {
@@ -1668,7 +1668,8 @@ const App: React.FC = () => {
           customerName={currentUser?.name || activeCompany?.details.name || ''}
           customerEmail={currentUser?.email || activeCompany?.details.email || ''}
           customerPhone={activeCompany?.details.phone || ''}
-          currentPlan={activeCompany?.subscription?.plan || 'free'}
+          currentPlan={checkInvoiceQuota(activeCompany, isDemoMode).plan}
+          isActivePaidPlan={checkInvoiceQuota(activeCompany, isDemoMode).plan !== 'free'}
           isDemoMode={isDemoMode}
           onExitDemoToAuth={() => handleExitDemoToAuth('signup')}
           onSubscribe={(planId, orderId) => {

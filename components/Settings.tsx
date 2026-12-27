@@ -11,6 +11,7 @@ import { trackEvent } from '../utils/analytics';
 import TemplatePreviewModal from './TemplatePreviewModal';
 import { executeZCQLQuery, isCatalystConfigured } from '../catalyst';
 import { uploadFileToCatalyst } from '../utils/catalystStorage';
+import { checkInvoiceQuota } from '../utils/subscriptionUtils';
 import { toast } from 'sonner';
 
 interface SettingsProps {
@@ -917,7 +918,8 @@ const Settings: React.FC<SettingsProps> = ({
                       const sub = activeCompany.subscription || { plan: 'free', status: 'active', invoiceCount: 0, invoiceLimit: 5, addonInvoices: 0, currentPeriodEnd: '' };
                       const isCancelled = sub.status === 'cancelled' || (sub as any).status === 'canceled';
                       const periodEnd = sub.currentPeriodEnd ? new Date(sub.currentPeriodEnd) : null;
-                      const isPeriodValid = periodEnd ? periodEnd.getTime() > Date.now() : false;
+                      const isPeriodValid = periodEnd && !isNaN(periodEnd.getTime()) ? periodEnd.getTime() > Date.now() : false;
+                      const isExpired = sub.plan !== 'free' && (sub.status === 'expired' || Boolean(periodEnd && !isNaN(periodEnd.getTime()) && !isPeriodValid));
                       const planTitles: Record<string, string> = {
                         free: 'Free Tier (5 Invoices)',
                         basic: 'Basic Monthly (50 Invoices)',
@@ -938,16 +940,16 @@ const Settings: React.FC<SettingsProps> = ({
                                       </h3>
                                       <div className="flex items-center gap-2 mt-1">
                                         <span className={`text-xs font-bold px-2 py-0.5 rounded-full border ${
-                                          isCancelled && isPeriodValid
-                                            ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
-                                            : isCancelled && !isPeriodValid
+                                          isExpired
                                             ? 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/20'
+                                            : isCancelled && isPeriodValid
+                                            ? 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20'
                                             : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
                                         }`}>
-                                          {isCancelled && isPeriodValid 
-                                            ? 'Cancelled (Active until cycle end)'
-                                            : isCancelled && !isPeriodValid
+                                          {isExpired
                                             ? 'Expired (Reverted to Free)'
+                                            : isCancelled && isPeriodValid 
+                                            ? 'Cancelled (Active until cycle end)'
                                             : 'Active Subscription'}
                                         </span>
                                       </div>
@@ -959,7 +961,7 @@ const Settings: React.FC<SettingsProps> = ({
                               <div className="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-4 mb-6 border border-slate-100 dark:border-slate-700">
                                   <div className="flex justify-between items-center mb-1">
                                       <span className="text-sm text-slate-500 dark:text-slate-400">
-                                        {isCancelled ? 'Benefits Expire On' : 'Valid Until'}
+                                        {isExpired ? 'Expired On' : isCancelled ? 'Benefits Expire On' : 'Valid Until'}
                                       </span>
                                       <span className="text-sm font-bold text-slate-900 dark:text-white">
                                           {periodEnd.toLocaleDateString()}
@@ -967,7 +969,12 @@ const Settings: React.FC<SettingsProps> = ({
                                   </div>
                                   {isCancelled && isPeriodValid && (
                                     <p className="text-xs text-amber-600 dark:text-amber-400 mt-2 font-medium">
-                                      Your paid invoice quota remains fully usable until {periodEnd.toLocaleDateString()}. After this date, your base plan reverts to Free (5 invoices) while any purchased add-on invoice packs never expire.
+                                      Your paid invoice quota remains fully usable until {periodEnd.toLocaleDateString()}. After this date, your base plan reverts to Free (5 invoices) and any unused add-on credits are safely paused until you renew a paid plan.
+                                    </p>
+                                  )}
+                                  {isExpired && (
+                                    <p className="text-xs text-red-600 dark:text-red-400 mt-2 font-medium">
+                                      Your paid plan cycle ended. Renew any paid plan to continue creating invoices beyond the Free limit and unlock any paused add-on credits.
                                     </p>
                                   )}
                               </div>
@@ -983,7 +990,7 @@ const Settings: React.FC<SettingsProps> = ({
                                   {sub.plan === 'free' ? 'Upgrade Plan (Instant Activation)' : 'Change / Upgrade Plan'}
                               </Button>
                               
-                              {sub.plan !== 'free' && !isCancelled && (
+                              {sub.plan !== 'free' && !isCancelled && !isExpired && (
                                   <Button 
                                       variant="secondary" 
                                       className="w-full !py-3 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 border-red-200 dark:border-red-900/30" 
@@ -1031,11 +1038,11 @@ const Settings: React.FC<SettingsProps> = ({
                     <h2 className="text-lg font-bold text-slate-900 dark:text-light-text mb-6 border-b border-slate-100 dark:border-slate-700/50 pb-4">Invoice Usage</h2>
                     
                     {(() => {
-                        const sub = activeCompany.subscription || { plan: 'free', invoiceCount: 0, invoiceLimit: 5, addonInvoices: 0 };
-                        const totalLimit = (sub.plan === 'free' ? 5 : sub.invoiceLimit) + (sub.addonInvoices || 0);
-                        const used = Math.max(sub.invoiceCount || 0, activeCompany.invoices.length);
-                        const remaining = Math.max(0, totalLimit - used);
-                        const percentUsed = Math.min(100, (used / totalLimit) * 100);
+                        const quota = checkInvoiceQuota(activeCompany, isDemoMode);
+                        const totalLimit = quota.limit;
+                        const used = quota.currentCount;
+                        const remaining = quota.remainingInvoices;
+                        const percentUsed = totalLimit > 0 ? Math.min(100, (used / totalLimit) * 100) : 100;
                         
                         return (
                             <div>
@@ -1049,12 +1056,18 @@ const Settings: React.FC<SettingsProps> = ({
                                     </div>
                                 </div>
                                 
-                                <div className="w-full h-3 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden mb-6">
+                                <div className="w-full h-3 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden mb-4">
                                     <div 
                                         className={`h-full rounded-full transition-all duration-500 ${percentUsed >= 100 ? 'bg-red-500' : percentUsed > 75 ? 'bg-amber-500' : 'bg-accent'}`}
                                         style={{ width: `${percentUsed}%` }}
                                     ></div>
                                 </div>
+
+                                {quota.pausedAddonInvoices > 0 && (
+                                    <div className="mb-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/25 text-xs text-amber-700 dark:text-amber-300 font-medium">
+                                        <strong>{quota.pausedAddonInvoices} add-on credits paused:</strong> Your unused add-on invoices are safe and will unlock automatically when you activate any paid plan.
+                                    </div>
+                                )}
 
                                 <div className="bg-slate-50 dark:bg-slate-800/50 rounded-xl p-4 mb-6 border border-slate-100 dark:border-slate-700">
                                     <h4 className="text-sm font-bold text-slate-900 dark:text-white mb-2">Invoice Volume Plan</h4>

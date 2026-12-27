@@ -9,6 +9,7 @@ export interface InvoiceQuotaCheck {
   status: 'active' | 'cancelled' | 'expired';
   periodEnd?: string;
   remainingInvoices: number;
+  pausedAddonInvoices: number;
 }
 
 /**
@@ -31,19 +32,21 @@ export function checkInvoiceQuota(company: Company | null, isDemo: boolean = fal
       limit: 999999,
       plan: 'free',
       status: 'active',
-      remainingInvoices: 999999
+      remainingInvoices: 999999,
+      pausedAddonInvoices: 0
     };
   }
 
   const sub = company.subscription;
   const now = new Date();
   const periodEnd = sub?.currentPeriodEnd ? new Date(sub.currentPeriodEnd) : null;
-  const isPeriodValid = periodEnd ? periodEnd.getTime() > now.getTime() : false;
+  const isPeriodValid = periodEnd && !isNaN(periodEnd.getTime()) ? periodEnd.getTime() > now.getTime() : false;
 
   // Determine effective plan:
-  // If no subscription, or explicitly free, or cancelled/expired past period end -> effectively Free tier
+  // Any prepaid paid plan whose periodEnd has passed is expired (whether user clicked Cancel or not).
   const isCancelled = sub?.status === 'cancelled' || sub?.status === 'canceled';
-  const isExpired = sub?.status === 'expired' || (isCancelled && !isPeriodValid);
+  const isPastDue = Boolean(sub && sub.plan !== 'free' && periodEnd && !isNaN(periodEnd.getTime()) && !isPeriodValid);
+  const isExpired = sub?.status === 'expired' || isPastDue;
   const isEffectivelyFree = !sub || sub.plan === 'free' || isExpired;
 
   if (isEffectivelyFree) {
@@ -60,7 +63,8 @@ export function checkInvoiceQuota(company: Company | null, isDemo: boolean = fal
       plan: 'free',
       status: isExpired ? 'expired' : 'active',
       periodEnd: sub?.currentPeriodEnd,
-      remainingInvoices: remaining
+      remainingInvoices: remaining,
+      pausedAddonInvoices: sub?.addonInvoices || 0
     };
   }
 
@@ -81,7 +85,8 @@ export function checkInvoiceQuota(company: Company | null, isDemo: boolean = fal
     plan: sub.plan,
     status: isCancelled ? 'cancelled' : 'active',
     periodEnd: sub.currentPeriodEnd,
-    remainingInvoices: remaining
+    remainingInvoices: remaining,
+    pausedAddonInvoices: 0
   };
 }
 
@@ -104,6 +109,7 @@ export function getSubscriptionDisplay(subscription?: Subscription) {
   const periodEnd = subscription.currentPeriodEnd ? new Date(subscription.currentPeriodEnd) : null;
   const isPeriodValid = periodEnd ? periodEnd.getTime() > now.getTime() : false;
   const isCancelled = subscription.status === 'cancelled' || subscription.status === 'canceled';
+  const isPastDue = Boolean(periodEnd && !isNaN(periodEnd.getTime()) && !isPeriodValid);
 
   const planTitles: Record<string, string> = {
     basic: 'Basic Monthly (50 Invoices)',
@@ -113,7 +119,7 @@ export function getSubscriptionDisplay(subscription?: Subscription) {
 
   const planName = planTitles[subscription.plan] || `${subscription.plan.toUpperCase()} Plan`;
 
-  if (isCancelled && !isPeriodValid) {
+  if (subscription.status === 'expired' || isPastDue) {
     return {
       planName,
       statusLabel: 'Expired (Reverted to Free)',
