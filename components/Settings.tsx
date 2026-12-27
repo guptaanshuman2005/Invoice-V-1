@@ -12,6 +12,7 @@ import TemplatePreviewModal from './TemplatePreviewModal';
 import { executeZCQLQuery, isCatalystConfigured } from '../catalyst';
 import { uploadFileToCatalyst } from '../utils/catalystStorage';
 import { checkInvoiceQuota } from '../utils/subscriptionUtils';
+import { updateServerSubscriptionStatus } from '../utils/cashfree';
 import { toast } from 'sonner';
 
 interface SettingsProps {
@@ -277,8 +278,8 @@ const Settings: React.FC<SettingsProps> = ({
     setLogoError(null);
     if (e.target.files && e.target.files[0]) {
         const file = e.target.files[0];
-        if (!file.type.startsWith('image/')) {
-            setLogoError('Please select an image file.');
+        if (!['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif'].includes(file.type.toLowerCase())) {
+            setLogoError('Please upload a PNG, JPG, WebP, or GIF image (SVG is not supported).');
             return;
         }
         if (file.size > 2 * 1024 * 1024) { // 2MB limit
@@ -323,8 +324,8 @@ const Settings: React.FC<SettingsProps> = ({
     setSignatureError(null);
     if (e.target.files && e.target.files[0]) {
         const file = e.target.files[0];
-        if (!file.type.startsWith('image/')) {
-            setSignatureError('Please select an image file.');
+        if (!['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif'].includes(file.type.toLowerCase())) {
+            setSignatureError('Please upload a PNG, JPG, WebP, or GIF image (SVG is not supported).');
             return;
         }
         if (file.size > 2 * 1024 * 1024) { // 2MB limit
@@ -582,7 +583,7 @@ const Settings: React.FC<SettingsProps> = ({
                             <div className="absolute inset-0 bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer">
                                 <span className="text-white text-xs font-bold">Change</span>
                             </div>
-                            <input type="file" className="absolute inset-0 opacity-0 cursor-pointer" onChange={handleLogoChange} accept="image/*" disabled={isUploadingLogo} />
+                            <input type="file" className="absolute inset-0 opacity-0 cursor-pointer" onChange={handleLogoChange} accept="image/png,image/jpeg,image/webp,image/gif" disabled={isUploadingLogo} />
                         </div>
                         {logoError && <p className="text-xs text-red-500 mt-1">{logoError}</p>}
                     </div>
@@ -599,7 +600,7 @@ const Settings: React.FC<SettingsProps> = ({
                             <div className="absolute inset-0 bg-black/50 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer">
                                 <span className="text-white text-xs font-bold">Change</span>
                             </div>
-                            <input type="file" className="absolute inset-0 opacity-0 cursor-pointer" onChange={handleSignatureChange} accept="image/*" disabled={isUploadingSignature} />
+                            <input type="file" className="absolute inset-0 opacity-0 cursor-pointer" onChange={handleSignatureChange} accept="image/png,image/jpeg,image/webp,image/gif" disabled={isUploadingSignature} />
                         </div>
                         {signatureError && <p className="text-xs text-red-500 mt-1">{signatureError}</p>}
                     </div>
@@ -1002,13 +1003,14 @@ const Settings: React.FC<SettingsProps> = ({
                                   <Button 
                                       variant="secondary" 
                                       className="w-full !py-3 text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 border-red-200 dark:border-red-900/30" 
-                                      onClick={() => {
+                                      onClick={async () => {
                                           if (window.confirm(`Are you sure you want to cancel your ${sub.plan} subscription? You will retain all plan benefits until ${periodEnd?.toLocaleDateString() || 'the end of your period'}, after which new invoice creation will follow the Free limit (5 invoices). All existing invoices across all financial years will remain permanently saved.`)) {
-                                              const updatedSub = {
-                                                  ...sub,
-                                                  status: 'cancelled' as const
-                                              };
-                                              updateCompany({ ...activeCompany, subscription: updatedSub });
+                                              const res = await updateServerSubscriptionStatus(activeCompany.id, 'cancelled');
+                                              if (!res.ok) {
+                                                  toast.error(res.error || 'Could not cancel subscription right now.');
+                                                  return;
+                                              }
+                                              updateCompany({ ...activeCompany, subscription: res.subscription || { ...sub, status: 'cancelled' as const } });
                                               toast.success(`Subscription cancelled. Your benefits remain active until ${periodEnd?.toLocaleDateString() || 'end of period'}.`);
                                               trackEvent('cancel_subscription', { companyId: activeCompany.id, plan: sub.plan });
                                           }
@@ -1022,12 +1024,13 @@ const Settings: React.FC<SettingsProps> = ({
                                   <Button 
                                       variant="secondary" 
                                       className="w-full !py-3 text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 border-emerald-200 dark:border-emerald-900/30 font-semibold" 
-                                      onClick={() => {
-                                          const updatedSub = {
-                                              ...sub,
-                                              status: 'active' as const
-                                          };
-                                          updateCompany({ ...activeCompany, subscription: updatedSub });
+                                      onClick={async () => {
+                                          const res = await updateServerSubscriptionStatus(activeCompany.id, 'active');
+                                          if (!res.ok) {
+                                              toast.error(res.error || 'Could not reactivate subscription right now.');
+                                              return;
+                                          }
+                                          updateCompany({ ...activeCompany, subscription: res.subscription || { ...sub, status: 'active' as const } });
                                           toast.success('Subscription reactivated! Plan benefits restored through your current cycle.');
                                           trackEvent('reactivate_subscription', { companyId: activeCompany.id, plan: sub.plan });
                                       }}

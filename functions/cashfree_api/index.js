@@ -237,6 +237,183 @@ async function sendViaResend({ from, to, replyTo, subject, html }) {
   return { ok: true, id: data.id };
 }
 
+const ALLOWED_ORIGINS = new Set([
+  'https://www.invoiceproin.com',
+  'https://invoiceproin.com',
+  'https://invoicein.onslate.in',
+]);
+const PUBLIC_WEBHOOK_URL =
+  process.env.CASHFREE_WEBHOOK_URL ||
+  'https://invoicepro-60091577554.catalystserverless.in/server/cashfree_api/webhook';
+
+const DEFAULT_SUBSCRIPTION = {
+  plan: 'free',
+  status: 'active',
+  invoiceCount: 0,
+  invoiceLimit: 5,
+  addonInvoices: 0,
+};
+
+// Lightweight sliding-window rate limiter (defense-in-depth alongside gateway throttling)
+const rateBuckets = new Map();
+function rateLimit(name, maxRequests, windowMs) {
+  return (req, res, next) => {
+    const now = Date.now();
+    const rawIp = String(req.headers['x-forwarded-for'] || req.ip || 'unknown').split(',')[0].trim();
+    const key = `${name}:${rawIp}`;
+    let timestamps = rateBuckets.get(key);
+    if (!timestamps) {
+      timestamps = [];
+      rateBuckets.set(key, timestamps);
+    }
+    while (timestamps.length > 0 && now - timestamps[0] > windowMs) {
+      timestamps.shift();
+    }
+    if (timestamps.length >= maxRequests) {
+      return res.status(429).json({ ok: false, error: 'Too many requests. Please wait a moment and try again.' });
+    }
+    timestamps.push(now);
+    if (rateBuckets.size > 2000) {
+      for (const [k, list] of rateBuckets.entries()) {
+        if (list.length === 0 || now - list[list.length - 1] > windowMs) {
+          rateBuckets.delete(k);
+        }
+      }
+    }
+    next();
+  };
+}
+
+// Strict magic-byte validator for uploaded raster images (SVG intentionally blocked to prevent XSS)
+function detectImageType(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 12) return null;
+  if (
+    buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47 &&
+    buffer[4] === 0x0d && buffer[5] === 0x0a && buffer[6] === 0x1a && buffer[7] === 0x0a
+  ) {
+    return { mime: 'image/png', ext: 'png' };
+  }
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    return { mime: 'image/jpeg', ext: 'jpg' };
+  }
+  const header6 = buffer.slice(0, 6).toString('ascii');
+  if (header6 === 'GIF87a' || header6 === 'GIF89a') {
+    return { mime: 'image/gif', ext: 'gif' };
+  }
+  if (
+    buffer.slice(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.slice(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return { mime: 'image/webp', ext: 'webp' };
+  }
+  return null;
+}
+
+async function fetchCashfreeOrder(orderId) {
+  const cfRes = await fetch(`${BASE_URL}/orders/${encodeURIComponent(orderId)}`, {
+    method: 'GET',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-version': '2026-01-01',
+      'x-client-id': CASHFREE_APP_ID,
+      'x-client-secret': CASHFREE_SECRET_KEY,
+    },
+  });
+  const data = await cfRes.json().catch(() => ({}));
+  return { ok: cfRes.ok, status: cfRes.status, data };
+}
+
+async function loadLatestCompanySnapshot(zcql, uid, companyId) {
+  const safeUid = escapeZcql(uid);
+  const safeCompanyId = escapeZcql(companyId);
+  const chunks = await zcqlSelectAll(
+    zcql,
+    `SELECT ROWID, chunk_index, sync_version, payload FROM workspace_chunks WHERE owner_id = '${safeUid}' AND company_id = '${safeCompanyId}'`,
+    'workspace_chunks'
+  );
+  if (chunks.length === 0) return null;
+  const verMap = new Map();
+  for (const ch of chunks) {
+    const ver = String(ch.sync_version || '0');
+    if (!verMap.has(ver)) verMap.set(ver, []);
+    verMap.get(ver).push(ch);
+  }
+  const sortedVersions = Array.from(verMap.keys()).sort((a, b) => parseVersionTs(b) - parseVersionTs(a));
+  for (const ver of sortedVersions) {
+    const ordered = verMap.get(ver).sort((a, b) => Number(a.chunk_index) - Number(b.chunk_index));
+    const joined = ordered.map((c) => String(c.payload || '')).join('');
+    try {
+      const parsed = JSON.parse(joined);
+      if (parsed && typeof parsed === 'object' && parsed.id && parsed.details) {
+        return { ...parsed, ownerId: uid };
+      }
+    } catch {
+      // Try previous intact version
+    }
+  }
+  return null;
+}
+
+async function writeCompanyChunkSnapshot(zcql, chunksTable, uid, company) {
+  const companyId = String(company.id);
+  const safeUid = escapeZcql(uid);
+  const safeCompanyId = escapeZcql(companyId);
+  const fullJson = JSON.stringify({ ...company, ownerId: uid });
+  const newVersion = `${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+
+  const oldChunks = await zcqlSelectAll(
+    zcql,
+    `SELECT ROWID FROM workspace_chunks WHERE owner_id = '${safeUid}' AND company_id = '${safeCompanyId}'`,
+    'workspace_chunks'
+  );
+
+  const newRows = [];
+  for (let i = 0; i < fullJson.length; i += WORKSPACE_CHUNK_SIZE) {
+    newRows.push({
+      owner_id: uid,
+      company_id: companyId,
+      chunk_index: newRows.length,
+      sync_version: newVersion,
+      payload: fullJson.slice(i, i + WORKSPACE_CHUNK_SIZE),
+    });
+  }
+
+  for (let b = 0; b < newRows.length; b += 100) {
+    await chunksTable.insertRows(newRows.slice(b, b + 100));
+  }
+
+  const oldRowIds = oldChunks.map((r) => r.ROWID).filter(Boolean);
+  for (let b = 0; b < oldRowIds.length; b += 100) {
+    await chunksTable.deleteRows(oldRowIds.slice(b, b + 100)).catch(() => {});
+  }
+}
+
+function buildPaymentReceiptHtml({ customerName, orderId, planName, invoiceLimit, validUntil, amount }) {
+  const safeName = escapeHtml(customerName || 'Valued Customer');
+  const safePlanName = escapeHtml(planName || 'Subscription Plan');
+  const safeAmount = Number(amount || 0).toFixed(2);
+  const safeOrderId = escapeHtml(orderId || 'N/A');
+  const safeLimit = Number(invoiceLimit || 0);
+  const safeValidUntil = validUntil
+    ? escapeHtml(new Date(validUntil).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }))
+    : 'Active on current paid plan';
+  return `
+    <div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#0f172a;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;">
+      <div style="display:inline-block;padding:4px 10px;background:#dcfce7;color:#166534;border-radius:999px;font-size:12px;font-weight:600;margin-bottom:12px;">PAYMENT CONFIRMED</div>
+      <h2 style="margin:0 0 8px;color:#0f172a;">Thank you for upgrading, ${safeName}!</h2>
+      <p style="font-size:14px;color:#475569;margin:0 0 20px;">Here is your official payment receipt for InvoiceProIn.</p>
+      <table style="width:100%;border-collapse:collapse;font-size:14px;margin-bottom:20px;">
+        <tr><td style="padding:8px 0;border-bottom:1px solid #f1f5f9;color:#64748b;">Order ID</td><td style="padding:8px 0;border-bottom:1px solid #f1f5f9;text-align:right;font-weight:600;">${safeOrderId}</td></tr>
+        <tr><td style="padding:8px 0;border-bottom:1px solid #f1f5f9;color:#64748b;">Plan</td><td style="padding:8px 0;border-bottom:1px solid #f1f5f9;text-align:right;font-weight:600;">${safePlanName}</td></tr>
+        <tr><td style="padding:8px 0;border-bottom:1px solid #f1f5f9;color:#64748b;">Invoice Credits</td><td style="padding:8px 0;border-bottom:1px solid #f1f5f9;text-align:right;font-weight:600;">${safeLimit} invoices</td></tr>
+        <tr><td style="padding:8px 0;border-bottom:1px solid #f1f5f9;color:#64748b;">Valid Until</td><td style="padding:8px 0;border-bottom:1px solid #f1f5f9;text-align:right;font-weight:600;">${safeValidUntil}</td></tr>
+        <tr><td style="padding:10px 0;color:#0f172a;font-weight:700;">Amount Paid</td><td style="padding:10px 0;text-align:right;color:#4f46e5;font-weight:700;font-size:16px;">₹${safeAmount}</td></tr>
+      </table>
+      <a href="https://www.invoiceproin.com" style="display:inline-block;padding:10px 18px;background:#4f46e5;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600;font-size:14px;">Go to Dashboard →</a>
+      <p style="font-size:12px;color:#64748b;margin-top:24px;">Questions about your invoice? Reply to billing@invoiceproin.com or contact support@invoiceproin.com.</p>
+    </div>`;
+}
+
 // Authoritative server-side plan catalog (NEVER trust order_amount from client)
 const OFFICIAL_PLANS = {
   basic: { id: 'basic', name: 'Basic Monthly', amount: 49, invoiceLimit: 50, months: 1 },
@@ -247,28 +424,33 @@ const OFFICIAL_PLANS = {
   addon_500: { id: 'addon_500', name: 'Add-on 500 Invoices', amount: 199, invoiceLimit: 500, months: 0 }
 };
 
-// Create Cashfree Order (Server-authoritative pricing)
-app.post('/create-order', async (req, res) => {
+// Create Cashfree Order (Authenticated + Rate-Limited + Server-authoritative pricing)
+app.post('/create-order', rateLimit('create-order', 12, 10 * 60 * 1000), async (req, res) => {
   try {
+    const authUser = await verifyFirebaseAuth(req);
     if (!CASHFREE_APP_ID || !CASHFREE_SECRET_KEY) {
       return res.status(500).json({ error: 'Cashfree credentials are not configured on server' });
     }
 
-    const { plan_id, order_id, customer_details } = req.body;
+    const { plan_id, order_id, customer_details } = req.body || {};
     const plan = OFFICIAL_PLANS[plan_id];
     if (!plan) {
       return res.status(400).json({ error: 'Invalid or unsupported plan_id' });
     }
 
     const cleanId = (order_id || `order_sub_${plan.id}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`).replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 50);
-    const cleanCustomerId = (customer_details?.customer_id || 'cust_guest').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 50);
-    const cleanPhone = (customer_details?.customer_phone || '9999999999').replace(/[^0-9]/g, '').slice(-10) || '9999999999';
+    const cleanCustomerId = String(authUser.uid || customer_details?.customer_id || 'cust_user').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 50);
+    const cleanPhone = String(customer_details?.customer_phone || '9999999999').replace(/[^0-9]/g, '').slice(-10) || '9999999999';
+    const customerEmail = (authUser.email && EMAIL_RE.test(authUser.email))
+      ? authUser.email
+      : (customer_details?.customer_email && EMAIL_RE.test(String(customer_details.customer_email)))
+      ? String(customer_details.customer_email).trim()
+      : 'billing@invoiceproin.com';
 
-    // Static, clean return URL per Cashfree API v6 standards.
-    const origin = (req.headers.origin && !req.headers.origin.includes('localhost') && !req.headers.origin.includes('127.0.0.1'))
-      ? req.headers.origin
-      : 'https://invoicein.onslate.in';
-    const returnUrl = `${origin.replace(/\/+$/, '')}/?order_id=${encodeURIComponent(cleanId)}`;
+    // Strict allowlist for return_url origin (prevents spoofed Origin open redirect)
+    const rawOrigin = String(req.headers.origin || '').replace(/\/+$/, '');
+    const origin = ALLOWED_ORIGINS.has(rawOrigin) ? rawOrigin : 'https://www.invoiceproin.com';
+    const returnUrl = `${origin}/?order_id=${encodeURIComponent(cleanId)}`;
 
     const payload = {
       order_id: cleanId,
@@ -276,16 +458,17 @@ app.post('/create-order', async (req, res) => {
       order_currency: 'INR',
       customer_details: {
         customer_id: cleanCustomerId,
-        customer_name: customer_details?.customer_name || 'Valued Customer',
-        customer_email: customer_details?.customer_email || 'billing@invoicein.onslate.in',
+        customer_name: String(customer_details?.customer_name || 'Valued Customer').slice(0, 100),
+        customer_email: customerEmail,
         customer_phone: cleanPhone
       },
       order_meta: {
         return_url: returnUrl,
-        notify_url: `${origin.replace(/\/+$/, '')}/api/cashfree/webhook`
+        notify_url: PUBLIC_WEBHOOK_URL
       },
       order_tags: {
-        plan_id: plan.id
+        plan_id: plan.id,
+        uid: authUser.uid
       },
       order_note: `InvoiceProIn ${plan.name} (${plan.invoiceLimit} invoices)`
     };
@@ -304,31 +487,23 @@ app.post('/create-order', async (req, res) => {
     const data = await cfRes.json();
     return res.status(cfRes.status).json(data);
   } catch (err) {
-    console.error('Error creating Cashfree order:', err);
-    return res.status(500).json({ error: err.message || 'Failed to create order' });
+    const status = err.status || 500;
+    console.error('Error creating Cashfree order:', err.message);
+    return res.status(status).json({ error: err.message || 'Failed to create order' });
   }
 });
 
-// Verify Cashfree Order (Returns authoritative status & plan_id)
-app.get('/verify-order/:order_id', async (req, res) => {
+// Verify Cashfree Order (Authenticated + Rate-Limited; returns authoritative status & plan_id)
+app.get('/verify-order/:order_id', rateLimit('verify-order', 30, 5 * 60 * 1000), async (req, res) => {
   try {
+    await verifyFirebaseAuth(req);
     const { order_id } = req.params;
     if (!/^[a-zA-Z0-9_-]{1,50}$/.test(order_id)) {
       return res.status(400).json({ error: 'Invalid order_id format' });
     }
-    const cfRes = await fetch(`${BASE_URL}/orders/${encodeURIComponent(order_id)}`, {
-      method: 'GET',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-version': '2026-01-01',
-        'x-client-id': CASHFREE_APP_ID,
-        'x-client-secret': CASHFREE_SECRET_KEY
-      }
-    });
-
-    const data = await cfRes.json();
-    if (!cfRes.ok) {
-      return res.status(cfRes.status).json(data);
+    const { ok, status, data } = await fetchCashfreeOrder(order_id);
+    if (!ok) {
+      return res.status(status).json(data);
     }
 
     const planId = data.order_tags?.plan_id || null;
@@ -341,7 +516,8 @@ app.get('/verify-order/:order_id', async (req, res) => {
       plan_id: planId
     });
   } catch (err) {
-    return res.status(500).json({ error: err.message || 'Failed to verify order' });
+    const status = err.status || 500;
+    return res.status(status).json({ error: err.message || 'Failed to verify order' });
   }
 });
 
@@ -377,9 +553,12 @@ app.post('/webhook', (req, res) => {
   }
 });
 
-// Transactional Email Endpoint (Resend REST API — strict allowlisted templates only)
-app.post('/send-email', async (req, res) => {
+// Transactional Email Endpoint (Authenticated + Rate-Limited + Resend REST API)
+// NOTE: Official payment_receipt emails are dispatched strictly server-side from
+// POST /workspace/activate-subscription after verifying a real Cashfree PAID order.
+app.post('/send-email', rateLimit('send-email', 10, 10 * 60 * 1000), async (req, res) => {
   try {
+    const authUser = await verifyFirebaseAuth(req);
     const { type, to, data = {} } = req.body || {};
     if (!to || !EMAIL_RE.test(String(to).trim())) {
       return res.status(400).json({ error: 'Valid recipient email address is required' });
@@ -392,7 +571,11 @@ app.post('/send-email', async (req, res) => {
     let html = '';
 
     if (type === 'welcome') {
-      const name = escapeHtml(data.userName || 'there');
+      // Only allow welcome emails to the signed-in user's own verified email
+      if (!authUser.email || recipient.toLowerCase() !== authUser.email.toLowerCase()) {
+        return res.status(403).json({ error: 'Welcome email can only be sent to your own account email.' });
+      }
+      const name = escapeHtml(String(data.userName || 'there').slice(0, 100));
       subject = 'Welcome to InvoiceProIn — GST Billing Made Simple';
       html = `
         <div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#0f172a;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;">
@@ -404,44 +587,21 @@ app.post('/send-email', async (req, res) => {
           </div>
           <p style="font-size:12px;color:#64748b;margin-top:24px;">Need help? Simply reply to this email or write to support@invoiceproin.com.</p>
         </div>`;
-    } else if (type === 'payment_receipt') {
-      from = 'InvoiceProIn Billing <billing@invoiceproin.com>';
-      replyTo = 'billing@invoiceproin.com';
-      const name = escapeHtml(data.customerName || 'Valued Customer');
-      const planName = escapeHtml(data.planName || 'Subscription Plan');
-      const amount = Number(data.amount || 0).toFixed(2);
-      const orderId = escapeHtml(data.orderId || 'N/A');
-      const limit = Number(data.invoiceLimit || 0);
-      const validUntil = data.validUntil ? escapeHtml(new Date(data.validUntil).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })) : 'Active';
-      subject = `Payment Receipt — ₹${amount} (${planName}) | InvoiceProIn`;
-      html = `
-        <div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#0f172a;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;">
-          <div style="display:inline-block;padding:4px 10px;background:#dcfce7;color:#166534;border-radius:999px;font-size:12px;font-weight:600;margin-bottom:12px;">PAYMENT CONFIRMED</div>
-          <h2 style="margin:0 0 8px;color:#0f172a;">Thank you for upgrading, ${name}!</h2>
-          <p style="font-size:14px;color:#475569;margin:0 0 20px;">Here is your official payment receipt for InvoiceProIn.</p>
-          <table style="width:100%;border-collapse:collapse;font-size:14px;margin-bottom:20px;">
-            <tr><td style="padding:8px 0;border-bottom:1px solid #f1f5f9;color:#64748b;">Order ID</td><td style="padding:8px 0;border-bottom:1px solid #f1f5f9;text-align:right;font-weight:600;">${orderId}</td></tr>
-            <tr><td style="padding:8px 0;border-bottom:1px solid #f1f5f9;color:#64748b;">Plan</td><td style="padding:8px 0;border-bottom:1px solid #f1f5f9;text-align:right;font-weight:600;">${planName}</td></tr>
-            <tr><td style="padding:8px 0;border-bottom:1px solid #f1f5f9;color:#64748b;">Invoice Credits</td><td style="padding:8px 0;border-bottom:1px solid #f1f5f9;text-align:right;font-weight:600;">${limit} invoices</td></tr>
-            <tr><td style="padding:8px 0;border-bottom:1px solid #f1f5f9;color:#64748b;">Valid Until</td><td style="padding:8px 0;border-bottom:1px solid #f1f5f9;text-align:right;font-weight:600;">${validUntil}</td></tr>
-            <tr><td style="padding:10px 0;color:#0f172a;font-weight:700;">Amount Paid</td><td style="padding:10px 0;text-align:right;color:#4f46e5;font-weight:700;font-size:16px;">₹${amount}</td></tr>
-          </table>
-          <a href="https://www.invoiceproin.com" style="display:inline-block;padding:10px 18px;background:#4f46e5;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:600;font-size:14px;">Go to Dashboard →</a>
-          <p style="font-size:12px;color:#64748b;margin-top:24px;">Questions about your invoice? Reply to billing@invoiceproin.com or contact support@invoiceproin.com.</p>
-        </div>`;
     } else if (type === 'invoice_share') {
       from = 'InvoiceProIn <billing@invoiceproin.com>';
-      const companyName = escapeHtml(data.companyName || 'Business');
-      const clientName = escapeHtml(data.clientName || 'Valued Client');
-      const docTitle = escapeHtml(data.documentTitle || 'Tax Invoice');
-      const invNum = escapeHtml(data.invoiceNumber || '');
-      const issueDate = escapeHtml(data.issueDate || '');
-      const dueDate = escapeHtml(data.dueDate || '');
+      const companyName = escapeHtml(String(data.companyName || 'Business').slice(0, 120));
+      const clientName = escapeHtml(String(data.clientName || 'Valued Client').slice(0, 120));
+      const docTitle = escapeHtml(String(data.documentTitle || 'Tax Invoice').slice(0, 60));
+      const invNum = escapeHtml(String(data.invoiceNumber || '').slice(0, 40));
+      const issueDate = escapeHtml(String(data.issueDate || '').slice(0, 30));
+      const dueDate = escapeHtml(String(data.dueDate || '').slice(0, 30));
       const grandTotal = Number(data.grandTotal || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       const balanceDue = Number(data.balanceDue ?? data.grandTotal ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-      const upiId = data.upiId ? escapeHtml(data.upiId) : '';
+      const upiId = data.upiId ? escapeHtml(String(data.upiId).slice(0, 80)) : '';
       if (data.companyEmail && EMAIL_RE.test(String(data.companyEmail))) {
         replyTo = String(data.companyEmail).trim();
+      } else if (authUser.email && EMAIL_RE.test(authUser.email)) {
+        replyTo = authUser.email;
       }
       subject = `${docTitle} ${invNum} from ${companyName} — ₹${grandTotal}`;
       html = `
@@ -470,12 +630,13 @@ app.post('/send-email', async (req, res) => {
     }
     return res.status(200).json(result);
   } catch (err) {
-    return res.status(500).json({ error: err.message || 'Email dispatch error' });
+    const status = err.status || 500;
+    return res.status(status).json({ error: err.message || 'Email dispatch error' });
   }
 });
 
 // --- Authenticated Cloud Workspace Sync (Zoho Catalyst Data Store) ---
-app.post('/workspace/load', async (req, res) => {
+app.post('/workspace/load', rateLimit('workspace-load', 60, 5 * 60 * 1000), async (req, res) => {
   try {
     const { uid } = await verifyFirebaseAuth(req);
     const catalystApp = initCatalystAdmin(req);
@@ -530,7 +691,7 @@ app.post('/workspace/load', async (req, res) => {
   }
 });
 
-app.post('/workspace/save', async (req, res) => {
+app.post('/workspace/save', rateLimit('workspace-save', 60, 5 * 60 * 1000), async (req, res) => {
   try {
     const { uid } = await verifyFirebaseAuth(req);
     const incomingCompanies = req.body?.companies;
@@ -553,7 +714,7 @@ app.post('/workspace/save', async (req, res) => {
     // Fetch existing companies rows for this owner
     const existingOwnerRows = await zcqlSelectAll(
       zcql,
-      `SELECT ROWID, owner_id, gstin, details FROM companies WHERE owner_id = '${safeUid}'`,
+      `SELECT ROWID, owner_id, gstin, details, subscription FROM companies WHERE owner_id = '${safeUid}'`,
       'companies'
     );
     const ownerRowByOriginalId = new Map();
@@ -589,17 +750,51 @@ app.post('/workspace/save', async (req, res) => {
 
     const syncedAt = new Date().toISOString();
     let savedCount = 0;
+    const authoritativeSubscriptions = {};
 
     for (const rawCompany of incomingCompanies) {
       const companyId = String(rawCompany.id);
-      const company = { ...rawCompany, ownerId: uid };
-      const rawGstin = String(company.details?.gstin || '').trim().toUpperCase();
+      const rawGstin = String(rawCompany.details?.gstin || '').trim().toUpperCase();
       const normalizedGstin = rawGstin && GSTIN_RE.test(rawGstin) ? rawGstin : null;
 
-      // 2. Keep slim companies index row in sync (enforces global unique GSTIN in DB)
+      // 2. Enforce server-authoritative subscription state (clients cannot self-upgrade or mint credits)
       const existingRow = ownerRowByOriginalId.get(companyId);
+      const serverSub = existingRow
+        ? parseJsonSafe(existingRow.subscription, { ...DEFAULT_SUBSCRIPTION })
+        : { ...DEFAULT_SUBSCRIPTION };
+
+      const incomingCount = Number(rawCompany.subscription?.invoiceCount);
+      const actualInvoicesLen = Array.isArray(rawCompany.invoices) ? rawCompany.invoices.length : 0;
+      const safeInvoiceCount = Math.max(
+        Number(serverSub.invoiceCount) || 0,
+        Number.isFinite(incomingCount) && incomingCount >= 0 ? Math.floor(incomingCount) : 0,
+        actualInvoicesLen
+      );
+
+      const incomingAddon = Number(rawCompany.subscription?.addonInvoices);
+      const serverAddon = Math.max(0, Number(serverSub.addonInvoices) || 0);
+      // Allow client to decrement add-on usage on invoice creation, NEVER increase above server balance
+      const safeAddonInvoices = Number.isFinite(incomingAddon)
+        ? Math.min(serverAddon, Math.max(0, Math.floor(incomingAddon)))
+        : serverAddon;
+
+      const authoritativeSub = {
+        plan: ['free', 'basic', 'standard', 'premium'].includes(serverSub.plan) ? serverSub.plan : 'free',
+        status: ['active', 'cancelled', 'canceled', 'expired'].includes(serverSub.status) ? serverSub.status : 'active',
+        invoiceCount: safeInvoiceCount,
+        invoiceLimit: Math.max(5, Number(serverSub.invoiceLimit) || 5),
+        addonInvoices: safeAddonInvoices,
+        ...(serverSub.currentPeriodEnd ? { currentPeriodEnd: serverSub.currentPeriodEnd } : {}),
+        ...(serverSub.lastOrderId ? { lastOrderId: serverSub.lastOrderId } : {}),
+        ...(Array.isArray(serverSub.processedOrderIds) ? { processedOrderIds: serverSub.processedOrderIds.slice(-50) } : {}),
+      };
+      authoritativeSubscriptions[companyId] = authoritativeSub;
+
+      const company = { ...rawCompany, ownerId: uid, subscription: authoritativeSub };
+
+      // 3. Keep slim companies index row in sync (enforces global unique GSTIN in DB)
       const slimDetails = buildSlimCompanyDetails(company);
-      const subStr = JSON.stringify(company.subscription || { plan: 'free', status: 'active', invoiceCount: 0, invoiceLimit: 5, addonInvoices: 0 }).slice(0, 9500);
+      const subStr = JSON.stringify(authoritativeSub).slice(0, 9500);
 
       try {
         if (existingRow) {
@@ -630,42 +825,12 @@ app.post('/workspace/save', async (req, res) => {
         throw dbErr;
       }
 
-      // 3. Write new atomic versioned workspace_chunks rows FIRST
-      const fullJson = JSON.stringify(company);
-      const newVersion = `${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
-      const safeCompanyId = escapeZcql(companyId);
-
-      const oldChunks = await zcqlSelectAll(
-        zcql,
-        `SELECT ROWID FROM workspace_chunks WHERE owner_id = '${safeUid}' AND company_id = '${safeCompanyId}'`,
-        'workspace_chunks'
-      );
-
-      const newRows = [];
-      for (let i = 0; i < fullJson.length; i += WORKSPACE_CHUNK_SIZE) {
-        newRows.push({
-          owner_id: uid,
-          company_id: companyId,
-          chunk_index: newRows.length,
-          sync_version: newVersion,
-          payload: fullJson.slice(i, i + WORKSPACE_CHUNK_SIZE)
-        });
-      }
-
-      for (let b = 0; b < newRows.length; b += 100) {
-        await chunksTable.insertRows(newRows.slice(b, b + 100));
-      }
-
-      // 4. Clean up superseded chunks ONLY AFTER new version succeeded
-      const oldRowIds = oldChunks.map((r) => r.ROWID).filter(Boolean);
-      for (let b = 0; b < oldRowIds.length; b += 100) {
-        await chunksTable.deleteRows(oldRowIds.slice(b, b + 100)).catch(() => {});
-      }
-
+      // 4. Write new atomic versioned workspace_chunks rows and prune old ones
+      await writeCompanyChunkSnapshot(zcql, chunksTable, uid, company);
       savedCount++;
     }
 
-    return res.status(200).json({ ok: true, uid, saved: savedCount, syncedAt });
+    return res.status(200).json({ ok: true, uid, saved: savedCount, syncedAt, subscriptions: authoritativeSubscriptions });
   } catch (err) {
     const status = err.status || 500;
     console.error('[workspace/save]', status, err.message);
@@ -673,37 +838,280 @@ app.post('/workspace/save', async (req, res) => {
   }
 });
 
-app.post('/workspace/upload-asset', async (req, res) => {
+// Server-authoritative subscription & add-on activation (verifies Cashfree PAID order + replay lock)
+app.post('/workspace/activate-subscription', rateLimit('activate-sub', 20, 10 * 60 * 1000), async (req, res) => {
+  try {
+    const authUser = await verifyFirebaseAuth(req);
+    const { companyId, orderId } = req.body || {};
+    const cleanCompanyId = String(companyId || '').trim();
+    const cleanOrderId = String(orderId || '').trim();
+
+    if (!SAFE_ID_RE.test(cleanCompanyId)) {
+      return res.status(400).json({ ok: false, error: 'Invalid companyId' });
+    }
+    if (!/^[a-zA-Z0-9_-]{1,50}$/.test(cleanOrderId)) {
+      return res.status(400).json({ ok: false, error: 'Invalid orderId format' });
+    }
+    if (!CASHFREE_APP_ID || !CASHFREE_SECRET_KEY) {
+      return res.status(500).json({ ok: false, error: 'Payment gateway not configured' });
+    }
+
+    // 1. Verify order directly with Cashfree API
+    const cf = await fetchCashfreeOrder(cleanOrderId);
+    if (!cf.ok) {
+      return res.status(cf.status || 400).json({ ok: false, error: 'Could not verify payment order with Cashfree.' });
+    }
+    const orderData = cf.data || {};
+    if (orderData.order_status !== 'PAID') {
+      return res.status(402).json({
+        ok: false,
+        orderStatus: String(orderData.order_status || 'PENDING'),
+        error: `Payment status is ${orderData.order_status || 'PENDING'}. Plan was not upgraded.`,
+      });
+    }
+
+    const planId = orderData.order_tags?.plan_id || null;
+    const plan = planId ? OFFICIAL_PLANS[planId] : null;
+    if (!plan) {
+      return res.status(400).json({ ok: false, error: 'Order is missing a valid subscription plan tag.' });
+    }
+    if (Number(orderData.order_amount) < plan.amount) {
+      return res.status(402).json({ ok: false, error: 'Paid amount does not match official plan price.' });
+    }
+    // If the order was tagged with a Firebase UID, ensure only that user can redeem it
+    if (orderData.order_tags?.uid && orderData.order_tags.uid !== authUser.uid) {
+      return res.status(403).json({ ok: false, error: 'This payment order belongs to a different account.' });
+    }
+
+    const catalystApp = initCatalystAdmin(req);
+    const zcql = catalystApp.zcql();
+    const companiesTable = catalystApp.datastore().table('companies');
+    const chunksTable = catalystApp.datastore().table('workspace_chunks');
+    const safeUid = escapeZcql(authUser.uid);
+
+    // 2. Load all owner companies rows to enforce replay protection across ALL workspaces of this user
+    const ownerRows = await zcqlSelectAll(
+      zcql,
+      `SELECT ROWID, owner_id, gstin, details, subscription FROM companies WHERE owner_id = '${safeUid}'`,
+      'companies'
+    );
+    let targetRow = null;
+    for (const r of ownerRows) {
+      const sub = parseJsonSafe(r.subscription, {});
+      if (sub.lastOrderId === cleanOrderId || (Array.isArray(sub.processedOrderIds) && sub.processedOrderIds.includes(cleanOrderId))) {
+        return res.status(409).json({
+          ok: false,
+          code: 'ORDER_ALREADY_APPLIED',
+          error: 'This payment order has already been applied to your account.',
+        });
+      }
+      const d = parseJsonSafe(r.details, {});
+      if (String(d.original_id || '') === cleanCompanyId || `comp_${r.ROWID}` === cleanCompanyId) {
+        targetRow = r;
+      }
+    }
+
+    if (!targetRow) {
+      return res.status(404).json({ ok: false, error: 'Workspace not found. Please save your company profile first.' });
+    }
+
+    const currentSub = parseJsonSafe(targetRow.subscription, { ...DEFAULT_SUBSCRIPTION });
+    const updatedProcessedIds = [
+      ...(Array.isArray(currentSub.processedOrderIds) ? currentSub.processedOrderIds : []),
+      cleanOrderId,
+    ].slice(-50);
+
+    const isAddon = plan.months === 0;
+    const now = new Date();
+    const existingPeriodEnd = currentSub.currentPeriodEnd ? new Date(currentSub.currentPeriodEnd) : null;
+    const hasActivePaidPlan =
+      currentSub.plan &&
+      currentSub.plan !== 'free' &&
+      existingPeriodEnd &&
+      !isNaN(existingPeriodEnd.getTime()) &&
+      existingPeriodEnd.getTime() > now.getTime();
+
+    if (isAddon && !hasActivePaidPlan) {
+      return res.status(400).json({
+        ok: false,
+        error: 'Add-on packs require an active paid plan. Your payment will be applied once an active plan is enabled — please contact support@invoiceproin.com.',
+      });
+    }
+
+    let updatedSub;
+    let validUntilIso;
+    let displayPlanName;
+    let receiptCredits;
+
+    if (isAddon) {
+      const newAddonTotal = Math.max(0, Number(currentSub.addonInvoices) || 0) + plan.invoiceLimit;
+      updatedSub = {
+        ...currentSub,
+        addonInvoices: newAddonTotal,
+        lastOrderId: cleanOrderId,
+        processedOrderIds: updatedProcessedIds,
+      };
+      displayPlanName = `${plan.name} (Rollover on Active Plan)`;
+      receiptCredits = newAddonTotal;
+      validUntilIso = currentSub.currentPeriodEnd;
+    } else {
+      const endDate = new Date();
+      endDate.setMonth(endDate.getMonth() + plan.months);
+      validUntilIso = endDate.toISOString();
+      updatedSub = {
+        plan: plan.id,
+        status: 'active',
+        invoiceCount: Math.max(0, Number(currentSub.invoiceCount) || 0),
+        invoiceLimit: plan.invoiceLimit,
+        addonInvoices: Math.max(0, Number(currentSub.addonInvoices) || 0),
+        currentPeriodEnd: validUntilIso,
+        lastOrderId: cleanOrderId,
+        processedOrderIds: updatedProcessedIds,
+      };
+      const billingPeriodLabel = plan.months === 1 ? 'monthly' : plan.months === 3 ? 'quarterly' : 'yearly';
+      displayPlanName = `${plan.name} (${billingPeriodLabel})`;
+      receiptCredits = plan.invoiceLimit;
+    }
+
+    // 3. Persist authoritative subscription to BOTH companies table and workspace_chunks
+    await companiesTable.updateRow({
+      ROWID: targetRow.ROWID,
+      subscription: JSON.stringify(updatedSub).slice(0, 9500),
+    });
+
+    const snapshot = await loadLatestCompanySnapshot(zcql, authUser.uid, cleanCompanyId);
+    if (snapshot) {
+      snapshot.subscription = updatedSub;
+      await writeCompanyChunkSnapshot(zcql, chunksTable, authUser.uid, snapshot);
+    }
+
+    // 4. Send official verified payment receipt email server-side (fire-and-forget)
+    const targetDetails = parseJsonSafe(targetRow.details, {});
+    const receiptEmail = authUser.email || targetDetails.email;
+    if (receiptEmail && EMAIL_RE.test(receiptEmail)) {
+      sendViaResend({
+        from: 'InvoiceProIn Billing <billing@invoiceproin.com>',
+        to: receiptEmail,
+        replyTo: 'billing@invoiceproin.com',
+        subject: `Payment Receipt — ₹${Number(plan.amount).toFixed(2)} (${displayPlanName}) | InvoiceProIn`,
+        html: buildPaymentReceiptHtml({
+          customerName: targetDetails.name || 'Valued Customer',
+          orderId: cleanOrderId,
+          planName: displayPlanName,
+          invoiceLimit: receiptCredits,
+          validUntil: validUntilIso,
+          amount: plan.amount,
+        }),
+      }).catch(() => {});
+    }
+
+    return res.status(200).json({
+      ok: true,
+      subscription: updatedSub,
+      displayPlanName,
+      amount: plan.amount,
+      invoiceLimit: receiptCredits,
+      validUntil: isAddon ? undefined : validUntilIso,
+      orderId: cleanOrderId,
+    });
+  } catch (err) {
+    const status = err.status || 500;
+    console.error('[workspace/activate-subscription]', status, err.message);
+    return res.status(status).json({ ok: false, error: err.message || 'Failed to activate subscription' });
+  }
+});
+
+// Toggle cancel/reactivate on an existing active paid plan without permitting upgrades
+app.post('/workspace/subscription-status', rateLimit('sub-status', 20, 10 * 60 * 1000), async (req, res) => {
+  try {
+    const { uid } = await verifyFirebaseAuth(req);
+    const companyId = String(req.body?.companyId || '').trim();
+    const desiredStatus = String(req.body?.status || '').trim();
+    if (!SAFE_ID_RE.test(companyId) || !['active', 'cancelled'].includes(desiredStatus)) {
+      return res.status(400).json({ ok: false, error: 'Invalid companyId or status' });
+    }
+
+    const catalystApp = initCatalystAdmin(req);
+    const zcql = catalystApp.zcql();
+    const companiesTable = catalystApp.datastore().table('companies');
+    const chunksTable = catalystApp.datastore().table('workspace_chunks');
+    const safeUid = escapeZcql(uid);
+
+    const ownerRows = await zcqlSelectAll(
+      zcql,
+      `SELECT ROWID, details, subscription FROM companies WHERE owner_id = '${safeUid}'`,
+      'companies'
+    );
+    const targetRow = ownerRows.find((r) => {
+      const d = parseJsonSafe(r.details, {});
+      return String(d.original_id || '') === companyId || `comp_${r.ROWID}` === companyId;
+    });
+    if (!targetRow) {
+      return res.status(404).json({ ok: false, error: 'Workspace not found' });
+    }
+
+    const currentSub = parseJsonSafe(targetRow.subscription, { ...DEFAULT_SUBSCRIPTION });
+    const periodEnd = currentSub.currentPeriodEnd ? new Date(currentSub.currentPeriodEnd) : null;
+    if (!currentSub.plan || currentSub.plan === 'free' || !periodEnd || isNaN(periodEnd.getTime()) || periodEnd.getTime() <= Date.now()) {
+      return res.status(400).json({ ok: false, error: 'No active paid subscription to update.' });
+    }
+
+    const updatedSub = { ...currentSub, status: desiredStatus };
+    await companiesTable.updateRow({
+      ROWID: targetRow.ROWID,
+      subscription: JSON.stringify(updatedSub).slice(0, 9500),
+    });
+
+    const snapshot = await loadLatestCompanySnapshot(zcql, uid, companyId);
+    if (snapshot) {
+      snapshot.subscription = updatedSub;
+      await writeCompanyChunkSnapshot(zcql, chunksTable, uid, snapshot);
+    }
+
+    return res.status(200).json({ ok: true, subscription: updatedSub });
+  } catch (err) {
+    const status = err.status || 500;
+    return res.status(status).json({ ok: false, error: err.message || 'Failed to update subscription status' });
+  }
+});
+
+app.post('/workspace/upload-asset', rateLimit('upload-asset', 20, 10 * 60 * 1000), async (req, res) => {
   try {
     const { uid } = await verifyFirebaseAuth(req);
     const { path: rawPath, contentType, base64Data } = req.body || {};
-    const allowedMime = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/svg+xml']);
-    const mime = String(contentType || '').toLowerCase().trim();
-    if (!allowedMime.has(mime)) {
+    // SVG intentionally excluded (stored XSS risk)
+    const allowedMime = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+    const declaredMime = String(contentType || '').toLowerCase().trim();
+    if (!allowedMime.has(declaredMime)) {
       return res.status(400).json({ ok: false, error: 'Unsupported image type. Use PNG, JPG, WebP, or GIF.' });
     }
     if (!base64Data || typeof base64Data !== 'string') {
       return res.status(400).json({ ok: false, error: 'Missing image data' });
     }
-    // Strip optional data URL prefix
     const cleanBase64 = base64Data.replace(/^data:[^;]+;base64,/, '');
     const buffer = Buffer.from(cleanBase64, 'base64');
     if (buffer.length === 0 || buffer.length > 2.5 * 1024 * 1024) {
       return res.status(400).json({ ok: false, error: 'Image must be smaller than 2 MB.' });
     }
 
-    // Strict sanitized object key scoped to verified Firebase user
-    const sanitizedPath = String(rawPath || `uploads/${Date.now()}.png`)
-      .replace(/^\/+/, '')
-      .replace(/\.\./g, '')
-      .replace(/[^a-zA-Z0-9/_.-]/g, '_');
-    const objectKey = `users/${uid}/${sanitizedPath}`.slice(0, 200);
+    // Verify real binary magic bytes so disguised HTML/JS/SVG cannot be uploaded
+    const detected = detectImageType(buffer);
+    if (!detected) {
+      return res.status(400).json({ ok: false, error: 'Invalid image file content. Upload a real PNG, JPG, WebP, or GIF.' });
+    }
+
+    // Strict allowlisted folder prefix & safe filename derived from verified magic bytes
+    const rawFolder = String(rawPath || '').replace(/^\/+/, '').split('/')[0];
+    const folder = rawFolder === 'signatures' ? 'signatures' : 'logos';
+    const rawCompanySeg = String(rawPath || '').replace(/^\/+/, '').split('/')[1] || 'default';
+    const safeCompanySeg = rawCompanySeg.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 64) || 'default';
+    const objectKey = `users/${uid}/${folder}/${safeCompanySeg}/${Date.now()}_${crypto.randomBytes(4).toString('hex')}.${detected.ext}`;
 
     const catalystApp = initCatalystAdmin(req);
     const bucket = catalystApp.stratus().bucket(STRATUS_BUCKET);
     await bucket.putObject(objectKey, buffer, {
       overwrite: true,
-      contentType: mime
+      contentType: detected.mime
     });
 
     return res.status(200).json({
@@ -718,7 +1126,7 @@ app.post('/workspace/upload-asset', async (req, res) => {
   }
 });
 
-app.post('/workspace/delete-company', async (req, res) => {
+app.post('/workspace/delete-company', rateLimit('delete-company', 10, 10 * 60 * 1000), async (req, res) => {
   try {
     const { uid } = await verifyFirebaseAuth(req);
     const companyId = String(req.body?.companyId || '').trim();

@@ -25,11 +25,15 @@ const readFileAsDataUrl = (file: File): Promise<string | null> =>
  * while preserving PNG transparency for logos and digital signatures.
  */
 async function compressImageFile(file: File, maxDim = 800): Promise<{ dataUrl: string; contentType: string; ext: string } | null> {
-  if (!file.type.startsWith('image/') || file.type === 'image/svg+xml' || file.type === 'image/gif') {
+  // SVG blocked intentionally to prevent stored XSS attacks on public image URLs
+  const allowedRaster = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp', 'image/gif'];
+  if (!allowedRaster.includes(file.type.toLowerCase())) {
+    return null;
+  }
+  if (file.type === 'image/gif') {
     const raw = await readFileAsDataUrl(file);
     if (!raw) return null;
-    const ext = file.type === 'image/svg+xml' ? 'svg' : file.type === 'image/gif' ? 'gif' : 'png';
-    return { dataUrl: raw, contentType: file.type || 'image/png', ext };
+    return { dataUrl: raw, contentType: 'image/gif', ext: 'gif' };
   }
 
   return new Promise((resolve) => {

@@ -17,7 +17,6 @@ import CompanyManager from './components/CompanyManager';
 import UserProfile from './components/UserProfile';
 import SubscriptionPrompt from './components/SubscriptionPrompt';
 import PaymentThankYouModal, { type PaymentConfirmationDetails } from './components/PaymentThankYouModal';
-import { sendPaymentReceiptEmail } from './utils/emailService';
 import PrivacyPolicy from './components/PrivacyPolicy';
 import TermsOfService from './components/TermsOfService';
 import NotFound from './components/NotFound';
@@ -38,7 +37,7 @@ import { getFirebaseSession, onFirebaseAuthStateChange, signOutFirebase } from '
 import { trackPageView, trackEvent } from './utils/analytics';
 import { toast } from 'sonner';
 import { checkInvoiceQuota } from './utils/subscriptionUtils';
-import { verifyCashfreeOrder, ALL_PLANS, CashfreePlanId } from './utils/cashfree';
+import { verifyCashfreeOrder, activateServerSubscription, ALL_PLANS, CashfreePlanId } from './utils/cashfree';
 
 const simpleHash = (s: string) => {
     let h = 0;
@@ -317,113 +316,39 @@ const App: React.FC = () => {
     trackPageView(seoKey);
   }, [activeView, isNotFoundRoute, showAuth, currentUser, isDemoMode]);
 
-  // Replay-protected subscription & non-expiring add-on activation helper
-  const activatePaidSubscription = (planId: CashfreePlanId, orderId: string) => {
+  // Server-authoritative, replay-protected subscription & add-on activation helper
+  const activatePaidSubscription = async (planId: CashfreePlanId, orderId: string) => {
     if (!activeCompany) return false;
-    const processedKey = 'invoicepro_processed_orders';
-    let localProcessed: string[] = [];
-    try {
-      localProcessed = JSON.parse(localStorage.getItem(processedKey) || '[]');
-    } catch {}
-
-    const alreadyProcessed =
-      activeCompany.subscription?.processedOrderIds?.includes(orderId) ||
-      activeCompany.subscription?.lastOrderId === orderId ||
-      localProcessed.includes(orderId);
-
-    if (alreadyProcessed) {
-      toast.info('This payment order has already been applied to your account.');
+    const res = await activateServerSubscription(activeCompany.id, orderId);
+    if (!res.ok) {
+      if (res.code === 'ORDER_ALREADY_APPLIED') {
+        toast.info('This payment order has already been applied to your account.');
+      } else {
+        toast.error(res.error || 'Could not activate subscription. Please contact support if debited.');
+      }
       return false;
     }
 
-    const plan = ALL_PLANS[planId];
-    if (!plan) return false;
-
-    const currentSub = activeCompany.subscription || {
-      plan: 'free' as const,
-      status: 'active' as const,
-      invoiceCount: 0,
-      invoiceLimit: 5,
-      addonInvoices: 0,
-    };
-
-    const updatedProcessedIds = [
-      ...(currentSub.processedOrderIds || []),
-      orderId,
-    ].slice(-50);
-
-    let updatedSub: Company['subscription'];
-    let validUntilIso: string | undefined;
-    let displayPlanName: string;
-    let receiptCredits: number;
-
-    if (plan.isAddon) {
-      // One-time add-on pack: NEVER overwrites current plan or expiry, stacks forever!
-      const newAddonTotal = (currentSub.addonInvoices || 0) + plan.invoiceLimit;
-      updatedSub = {
-        ...currentSub,
-        addonInvoices: newAddonTotal,
-        lastOrderId: orderId,
-        processedOrderIds: updatedProcessedIds,
-      };
-      displayPlanName = `${plan.name} (Rollover on Active Plan)`;
-      receiptCredits = newAddonTotal;
-      validUntilIso = undefined;
-    } else {
-      const months: Record<string, number> = { basic: 1, standard: 3, premium: 12 };
-      const endDate = new Date();
-      endDate.setMonth(endDate.getMonth() + (months[planId] || 1));
-      validUntilIso = endDate.toISOString();
-      updatedSub = {
-        plan: planId as 'basic' | 'standard' | 'premium',
-        status: 'active',
-        invoiceCount: currentSub.invoiceCount || 0,
-        invoiceLimit: plan.invoiceLimit,
-        addonInvoices: currentSub.addonInvoices || 0,
-        currentPeriodEnd: validUntilIso,
-        lastOrderId: orderId,
-        processedOrderIds: updatedProcessedIds,
-      };
-      displayPlanName = `${plan.name} (${plan.billingPeriod})`;
-      receiptCredits = plan.invoiceLimit;
-    }
-
+    const serverSub = res.subscription;
     const updatedCompany: Company = {
       ...activeCompany,
-      subscription: updatedSub,
+      subscription: serverSub,
     };
 
-    try {
-      localStorage.setItem(processedKey, JSON.stringify([...localProcessed, orderId].slice(-50)));
-    } catch {}
-
     handleUpdateCompany(updatedCompany);
-    trackEvent(plan.isAddon ? 'addon_activated' : 'subscription_activated', {
-      plan: planId,
+    const plan = ALL_PLANS[planId];
+    trackEvent(plan?.isAddon ? 'addon_activated' : 'subscription_activated', {
+      plan: serverSub?.plan || planId,
       orderId,
-      amount: plan.amount,
+      amount: res.amount ?? plan?.amount ?? 0,
     });
     setPaymentConfirmation({
-      planName: displayPlanName,
-      amount: plan.amount,
-      invoiceLimit: receiptCredits,
-      orderId,
-      validUntil: validUntilIso,
+      planName: res.displayPlanName || plan?.name || 'Paid Plan',
+      amount: res.amount ?? plan?.amount ?? 0,
+      invoiceLimit: res.invoiceLimit ?? serverSub?.invoiceLimit ?? 50,
+      orderId: res.orderId || orderId,
+      validUntil: res.validUntil,
     });
-
-    // Fire-and-forget branded payment receipt email via Resend
-    const receiptEmail = currentUser?.email || activeCompany.details.email;
-    if (receiptEmail && receiptEmail.includes('@')) {
-      sendPaymentReceiptEmail({
-        to: receiptEmail,
-        customerName: currentUser?.name || activeCompany.details.name,
-        planName: displayPlanName,
-        amount: plan.amount,
-        orderId,
-        invoiceLimit: receiptCredits,
-        validUntil: validUntilIso,
-      }).catch(() => {});
-    }
     return true;
   };
 
@@ -438,7 +363,7 @@ const App: React.FC = () => {
     (async () => {
       const verified = await verifyCashfreeOrder(orderId);
       if (verified?.paid && verified.planId) {
-        activatePaidSubscription(verified.planId, orderId);
+        await activatePaidSubscription(verified.planId, orderId);
       } else if (verified) {
         toast.error(`Payment status is ${verified.orderStatus}. Plan was not upgraded.`);
       } else {
@@ -1673,7 +1598,7 @@ const App: React.FC = () => {
           isDemoMode={isDemoMode}
           onExitDemoToAuth={() => handleExitDemoToAuth('signup')}
           onSubscribe={(planId, orderId) => {
-            activatePaidSubscription(planId, orderId);
+            void activatePaidSubscription(planId, orderId);
             setIsSubscriptionPromptOpen(false);
           }} 
         />

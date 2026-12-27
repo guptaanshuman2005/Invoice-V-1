@@ -644,7 +644,7 @@ const ClientHistoryPanel: React.FC<ClientHistoryPanelProps> = ({
                     </thead>
                     <tbody>
                         <tr style="background: #f8fafc; font-weight: 600;">
-                            <td style="padding: 8px 12px; border-bottom: 1px solid #e2e8f0; font-family: monospace;">${ledgerStartDate}</td>
+                            <td style="padding: 8px 12px; border-bottom: 1px solid #e2e8f0; font-family: monospace;">${escapeHtml(ledgerStartDate)}</td>
                             <td style="padding: 8px 12px; border-bottom: 1px solid #e2e8f0; font-family: monospace;">-</td>
                             <td style="padding: 8px 12px; border-bottom: 1px solid #e2e8f0;">Opening Balance B/F</td>
                             <td style="padding: 8px 12px; border-bottom: 1px solid #e2e8f0; text-align: right;">-</td>

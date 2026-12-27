@@ -2,6 +2,7 @@
  * Cashfree Payments Integration for InvoicePro
  * Supports Cashfree JS SDK v3 with Sandbox & Production modes
  */
+import { getFirebaseIdToken } from './firebaseAuth';
 
 export type SubscriptionPlanId = 'basic' | 'standard' | 'premium';
 export type AddonPackId = 'addon_50' | 'addon_200' | 'addon_500';
@@ -115,9 +116,10 @@ export async function getCashfreeInstance(): Promise<any> {
   });
 }
 
-const DEFAULT_CATALYST_FUNCTION_URL =
+const DEFAULT_CATALYST_FUNCTION_URL = (
   import.meta.env.VITE_CASHFREE_FUNCTION_URL ||
-  'https://invoicepro-60091577554.development.catalystserverless.in/server/cashfree_api/execute';
+  'https://invoicepro-60091577554.catalystserverless.in/server/cashfree_api'
+).replace(/\/$/, '');
 
 const getCashfreeApiUrls = () => {
   const isLocal =
@@ -127,8 +129,93 @@ const getCashfreeApiUrls = () => {
     isLocal,
     createOrderUrl: isLocal ? '/api/cashfree/create-order' : `${DEFAULT_CATALYST_FUNCTION_URL}/create-order`,
     verifyOrderBaseUrl: isLocal ? '/api/cashfree/verify-order' : `${DEFAULT_CATALYST_FUNCTION_URL}/verify-order`,
+    activateSubscriptionUrl: `${DEFAULT_CATALYST_FUNCTION_URL}/workspace/activate-subscription`,
+    subscriptionStatusUrl: `${DEFAULT_CATALYST_FUNCTION_URL}/workspace/subscription-status`,
   };
 };
+
+async function getAuthHeaders(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  const token = await getFirebaseIdToken();
+  if (token) headers['X-Firebase-Token'] = token;
+  return headers;
+}
+
+export interface ServerActivationResult {
+  ok: boolean;
+  code?: string;
+  error?: string;
+  subscription?: any;
+  displayPlanName?: string;
+  amount?: number;
+  invoiceLimit?: number;
+  validUntil?: string;
+  orderId?: string;
+}
+
+/**
+ * Server-authoritative subscription & add-on activation.
+ * Verifies the Cashfree PAID order server-side, locks replay IDs, persists to Catalyst DB,
+ * and dispatches the official payment receipt email from the backend.
+ */
+export async function activateServerSubscription(
+  companyId: string,
+  orderId: string
+): Promise<ServerActivationResult> {
+  try {
+    const token = await getFirebaseIdToken();
+    if (!token) {
+      return { ok: false, error: 'Please sign in again to activate your subscription.' };
+    }
+    const { activateSubscriptionUrl } = getCashfreeApiUrls();
+    const res = await fetch(activateSubscriptionUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Firebase-Token': token,
+      },
+      body: JSON.stringify({ companyId, orderId }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return { ok: false, code: data?.code, error: data?.error || `HTTP ${res.status}` };
+    }
+    return data as ServerActivationResult;
+  } catch (err: any) {
+    return { ok: false, error: err?.message || 'Network error while activating subscription.' };
+  }
+}
+
+/**
+ * Toggles cancel/reactivate status on an existing paid plan via the backend.
+ */
+export async function updateServerSubscriptionStatus(
+  companyId: string,
+  status: 'active' | 'cancelled'
+): Promise<{ ok: boolean; subscription?: any; error?: string }> {
+  try {
+    const token = await getFirebaseIdToken();
+    if (!token) {
+      return { ok: false, error: 'Please sign in again to update your subscription.' };
+    }
+    const { subscriptionStatusUrl } = getCashfreeApiUrls();
+    const res = await fetch(subscriptionStatusUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Firebase-Token': token,
+      },
+      body: JSON.stringify({ companyId, status }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      return { ok: false, error: data?.error || `HTTP ${res.status}` };
+    }
+    return data;
+  } catch (err: any) {
+    return { ok: false, error: err?.message || 'Network error while updating subscription.' };
+  }
+}
 
 export interface VerifiedOrderResult {
   paid: boolean;
@@ -149,7 +236,8 @@ export async function verifyCashfreeOrder(
   const { verifyOrderBaseUrl } = getCashfreeApiUrls();
 
   try {
-    const res = await fetch(`${verifyOrderBaseUrl}/${encodeURIComponent(orderId)}`);
+    const headers = await getAuthHeaders();
+    const res = await fetch(`${verifyOrderBaseUrl}/${encodeURIComponent(orderId)}`, { headers });
     if (!res.ok) return null;
     const data = await res.json();
 
@@ -208,7 +296,7 @@ export async function initiateCashfreePayment({
     customer_details: {
       customer_id: cleanCustomerId,
       customer_name: customerName || 'Valued Customer',
-      customer_email: customerEmail || 'billing@invoicein.onslate.in',
+      customer_email: customerEmail || 'billing@invoiceproin.com',
       customer_phone: cleanPhone,
     },
   };
@@ -218,11 +306,10 @@ export async function initiateCashfreePayment({
 
   // Attempt backend S2S order creation
   try {
+    const headers = await getAuthHeaders();
     const response = await fetch(createOrderUrl, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
+      headers,
       body: JSON.stringify(orderPayload),
     });
 
