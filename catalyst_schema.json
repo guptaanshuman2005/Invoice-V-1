@@ -178,6 +178,17 @@
         { "columnName": "new_quantity", "dataType": "Double", "isMandatory": true },
         { "columnName": "action", "dataType": "VarChar", "maxLength": 100, "isMandatory": true }
       ]
+    },
+    {
+      "tableName": "workspace_chunks",
+      "description": "Lossless chunked JSON workspace snapshots per Firebase user and company for cross-device cloud sync",
+      "columns": [
+        { "columnName": "owner_id", "dataType": "VarChar", "maxLength": 64, "isMandatory": true, "searchIndexEnabled": true },
+        { "columnName": "company_id", "dataType": "VarChar", "maxLength": 100, "isMandatory": true, "searchIndexEnabled": true },
+        { "columnName": "chunk_index", "dataType": "Int", "isMandatory": true },
+        { "columnName": "sync_version", "dataType": "VarChar", "maxLength": 40, "isMandatory": true },
+        { "columnName": "payload", "dataType": "Text", "maxLength": 10000, "isMandatory": true }
+      ]
     }
   ],
   "stratusBuckets": [

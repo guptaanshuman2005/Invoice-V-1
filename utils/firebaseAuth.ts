@@ -265,6 +265,18 @@ export async function getFirebaseSession(): Promise<AuthUser | null> {
 }
 
 /**
+ * Retrieve a fresh Firebase ID token for authenticated backend API calls.
+ */
+export async function getFirebaseIdToken(forceRefresh = false): Promise<string | null> {
+  try {
+    if (!isFirebaseConfigured || !auth.currentUser) return null;
+    return await auth.currentUser.getIdToken(forceRefresh);
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Subscribe to authentication state changes
  */
 export function onFirebaseAuthStateChange(callback: AuthListener): () => void {
