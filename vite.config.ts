@@ -30,6 +30,9 @@ function cashfreeDevPlugin(env: Record<string, string>): Plugin {
                 basic: { id: 'basic', name: 'Basic Monthly', amount: 49, invoiceLimit: 50 },
                 standard: { id: 'standard', name: 'Standard Quarterly', amount: 129, invoiceLimit: 200 },
                 premium: { id: 'premium', name: 'Premium Annual', amount: 399, invoiceLimit: 1000 },
+                addon_50: { id: 'addon_50', name: 'Add-on 50 Invoices', amount: 29, invoiceLimit: 50 },
+                addon_200: { id: 'addon_200', name: 'Add-on 200 Invoices', amount: 89, invoiceLimit: 200 },
+                addon_500: { id: 'addon_500', name: 'Add-on 500 Invoices', amount: 199, invoiceLimit: 500 },
               };
               const plan = OFFICIAL_PLANS[parsed.plan_id];
               if (!plan) {
