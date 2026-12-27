@@ -63,14 +63,18 @@ function decodeBase64UrlJson(segment) {
 }
 
 async function verifyFirebaseAuth(req) {
+  // Use X-Firebase-Token (or body.idToken) because Zoho Catalyst's ZGS edge gateway
+  // intercepts Authorization: Bearer headers expecting a Zoho OAuth token.
+  const headerToken = String(req.headers['x-firebase-token'] || '').trim();
+  const bodyToken = String(req.body?.idToken || '').trim();
   const authHeader = String(req.headers.authorization || '');
-  const match = authHeader.match(/^Bearer\s+([A-Za-z0-9._-]+)$/);
-  if (!match) {
-    const err = new Error('Missing Authorization Bearer token');
+  const bearerMatch = authHeader.match(/^Bearer\s+([A-Za-z0-9._-]+)$/);
+  const token = headerToken || bodyToken || (bearerMatch ? bearerMatch[1] : '');
+  if (!token || !/^[A-Za-z0-9._-]+$/.test(token)) {
+    const err = new Error('Missing Firebase authentication token');
     err.status = 401;
     throw err;
   }
-  const token = match[1];
   const parts = token.split('.');
   if (parts.length !== 3) {
     const err = new Error('Malformed Firebase ID token');

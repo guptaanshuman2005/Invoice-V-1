@@ -121,7 +121,7 @@ export function useCatalystCompanies(
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
+            'X-Firebase-Token': token,
           },
           body: JSON.stringify({ companies: listToSave }),
         });
@@ -190,7 +190,7 @@ export function useCatalystCompanies(
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+          'X-Firebase-Token': token,
         },
         body: JSON.stringify({}),
       });
