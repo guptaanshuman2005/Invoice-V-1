@@ -9,6 +9,7 @@ import Transporters from './components/Transporters';
 import Invoices, { InvoiceContent } from './components/Invoices';
 import NewInvoice from './components/NewInvoice';
 import Auth from './components/auth/Auth';
+import VerifyEmailScreen from './components/auth/VerifyEmailScreen';
 import Landing from './components/Landing';
 import DemoPage from './components/DemoPage';
 import DemoBanner from './components/DemoBanner';
@@ -1293,6 +1294,17 @@ const App: React.FC = () => {
         handleSetActiveView('TermsOfService');
       }}
     />;
+  }
+
+  if (currentUser && currentUser.requiresEmailVerification) {
+    return (
+      <VerifyEmailScreen
+        userId={currentUser.id}
+        email={currentUser.email}
+        userName={currentUser.name}
+        onLogout={handleLogout}
+      />
+    );
   }
 
   if (!activeCompany) {

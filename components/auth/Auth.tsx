@@ -133,11 +133,11 @@ const Auth: React.FC<AuthProps> = ({ onBack, initialView = 'login' }) => {
       if (error) {
         setFormError(error);
       } else if (user) {
-        toast.success(
-          verificationEmailSent
-            ? `Welcome, ${user.name}! Check ${user.email} to verify your account.`
-            : `Account created successfully! Welcome, ${user.name}.`
-        );
+        if (verificationEmailSent) {
+          toast.success(`Account created! Please verify ${user.email} to continue.`);
+        } else {
+          toast.warning(`Account created! Verify ${user.email} to continue — tap Resend if needed.`);
+        }
         trackEvent('user_signup', { userId: user.id, method: 'password' });
       }
     } catch (err: any) {

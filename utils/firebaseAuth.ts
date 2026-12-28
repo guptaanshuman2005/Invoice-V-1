@@ -28,6 +28,8 @@ export interface AuthUser {
   email: string;
   name: string;
   photoURL?: string;
+  emailVerified?: boolean;
+  requiresEmailVerification?: boolean;
 }
 
 const AUTH_STORAGE_KEY = 'invoicepro_auth_session';
@@ -81,12 +83,65 @@ function notifyListeners(user: AuthUser | null) {
 }
 
 function mapFirebaseUser(user: FirebaseUser): AuthUser {
+  const isPasswordUser = user.providerData.some((p) => p.providerId === 'password');
+  const emailVerified = Boolean(user.emailVerified);
   return {
     id: user.uid,
     email: user.email || '',
     name: user.displayName || (user.email ? user.email.split('@')[0] : 'User'),
-    photoURL: user.photoURL || undefined
+    photoURL: user.photoURL || undefined,
+    emailVerified,
+    requiresEmailVerification: isPasswordUser && !emailVerified
   };
+}
+
+function persistAuthUser(authUser: AuthUser): void {
+  sessionStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(authUser));
+  localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(authUser));
+}
+
+/**
+ * Reload current Firebase user from server, refresh ID token if newly verified,
+ * and broadcast updated verification state to listeners.
+ */
+export async function reloadFirebaseUser(): Promise<{ user: AuthUser | null; verified: boolean; error: string | null }> {
+  if (!isFirebaseConfigured || !auth.currentUser) {
+    return { user: null, verified: false, error: 'Please sign in again to check verification status.' };
+  }
+  try {
+    await auth.currentUser.reload();
+    if (auth.currentUser.emailVerified) {
+      // Force-refresh ID token so backend JWT immediately carries email_verified: true
+      await auth.currentUser.getIdToken(true);
+    }
+    const updated = mapFirebaseUser(auth.currentUser);
+    persistAuthUser(updated);
+    notifyListeners(updated);
+    return { user: updated, verified: Boolean(updated.emailVerified), error: null };
+  } catch (err: any) {
+    return { user: null, verified: false, error: err?.message || 'Could not check verification status. Please try again.' };
+  }
+}
+
+/**
+ * Resend Firebase email verification link to the currently signed-in user.
+ */
+export async function resendVerificationEmail(): Promise<{ sent: boolean; error: string | null }> {
+  if (!isFirebaseConfigured || !auth.currentUser) {
+    return { sent: false, error: 'Please sign in again to resend the verification email.' };
+  }
+  if (auth.currentUser.emailVerified) {
+    return { sent: false, error: 'Your email is already verified. Click "I\'ve Verified — Continue".' };
+  }
+  try {
+    await sendEmailVerification(auth.currentUser);
+    return { sent: true, error: null };
+  } catch (err: any) {
+    if (err?.code === 'auth/too-many-requests') {
+      return { sent: false, error: 'Too many requests. Please wait a minute before trying again.' };
+    }
+    return { sent: false, error: err?.message || 'Could not send verification email right now.' };
+  }
 }
 
 /**

@@ -434,6 +434,25 @@ async function writeCompanyChunkSnapshot(zcql, chunksTable, uid, company) {
   }
 }
 
+const EMAIL_BRAND_LOGO_URL = 'https://www.invoiceproin.com/icons/icon-192.png';
+const EMAIL_BRAND_HEADER = `
+  <table role="presentation" style="width:100%;border-collapse:collapse;margin:0 0 20px;border-bottom:1px solid #f1f5f9;">
+    <tr>
+      <td style="padding:0 0 14px;">
+        <table role="presentation" style="border-collapse:collapse;">
+          <tr>
+            <td style="vertical-align:middle;padding-right:10px;">
+              <img src="${EMAIL_BRAND_LOGO_URL}" width="36" height="36" alt="InvoiceProIn" style="display:block;border-radius:8px;border:0;outline:none;text-decoration:none;" />
+            </td>
+            <td style="vertical-align:middle;">
+              <span style="font-family:Arial,sans-serif;font-size:18px;font-weight:700;color:#0f172a;letter-spacing:-0.02em;">InvoicePro<span style="color:#4f46e5;">In</span></span>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>`;
+
 function buildPaymentReceiptHtml({ customerName, orderId, planName, invoiceLimit, validUntil, amount }) {
   const safeName = escapeHtml(customerName || 'Valued Customer');
   const safePlanName = escapeHtml(planName || 'Subscription Plan');
@@ -445,6 +464,7 @@ function buildPaymentReceiptHtml({ customerName, orderId, planName, invoiceLimit
     : 'Active on current paid plan';
   return `
     <div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#0f172a;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;">
+      ${EMAIL_BRAND_HEADER}
       <div style="display:inline-block;padding:4px 10px;background:#dcfce7;color:#166534;border-radius:999px;font-size:12px;font-weight:600;margin-bottom:12px;">PAYMENT CONFIRMED</div>
       <h2 style="margin:0 0 8px;color:#0f172a;">Thank you for upgrading, ${safeName}!</h2>
       <p style="font-size:14px;color:#475569;margin:0 0 20px;">Here is your official payment receipt for InvoiceProIn.</p>
@@ -683,6 +703,7 @@ app.post('/send-email', rateLimit('send-email', 20, 10 * 60 * 1000), async (req,
       subject = 'Welcome to InvoiceProIn — GST Billing Made Simple';
       html = `
         <div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#0f172a;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;">
+          ${EMAIL_BRAND_HEADER}
           <h2 style="margin:0 0 12px;color:#4f46e5;">Welcome to InvoiceProIn!</h2>
           <p style="font-size:14px;line-height:1.6;">Hi ${name},</p>
           <p style="font-size:14px;line-height:1.6;">Your InvoiceProIn workspace is ready. You can now create GST-compliant Tax Invoices, Delivery Challans, Proforma Invoices, and Party Khata statements in seconds.</p>
@@ -737,6 +758,7 @@ app.post('/send-email', rateLimit('send-email', 20, 10 * 60 * 1000), async (req,
       subject = stripCrLf(`${safeDocTitle} ${rawInvNum} from ${rawCompanyName} — ₹${grandTotal}`).slice(0, 180);
       html = `
         <div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#0f172a;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;">
+          ${EMAIL_BRAND_HEADER}
           <h2 style="margin:0 0 6px;color:#0f172a;">${docTitle} ${invNum}</h2>
           <p style="font-size:13px;color:#64748b;margin:0 0 20px;">Sent by <strong>${companyName}</strong> via InvoiceProIn</p>
           <p style="font-size:14px;line-height:1.6;">Hello ${clientName},</p>

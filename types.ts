@@ -201,6 +201,8 @@ export interface User {
     email: string;
     name?: string;
     passwordHash: string; // In a real app, never store plain text passwords
+    emailVerified?: boolean;
+    requiresEmailVerification?: boolean;
 }
 
 export interface DraftInvoice {
