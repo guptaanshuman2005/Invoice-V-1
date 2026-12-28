@@ -10,6 +10,7 @@ import {
   createUserWithEmailAndPassword,
   signOut,
   sendPasswordResetEmail,
+  sendEmailVerification,
   updateProfile,
   updatePassword,
   reauthenticateWithCredential,
@@ -94,7 +95,7 @@ export async function signUpWithFirebase(
   name: string,
   email: string,
   password: string
-): Promise<{ user: AuthUser | null; error: string | null }> {
+): Promise<{ user: AuthUser | null; error: string | null; verificationEmailSent?: boolean }> {
   try {
     const trimmedEmail = email.trim().toLowerCase();
     const trimmedName = name.trim();
@@ -113,7 +114,7 @@ export async function signUpWithFirebase(
       sessionStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(demoUser));
       localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(demoUser));
       notifyListeners(demoUser);
-      return { user: demoUser, error: null };
+      return { user: demoUser, error: null, verificationEmailSent: false };
     }
 
     const userCredential = await createUserWithEmailAndPassword(auth, trimmedEmail, password);
@@ -121,11 +122,20 @@ export async function signUpWithFirebase(
       await updateProfile(userCredential.user, { displayName: trimmedName });
     }
 
+    // Automatically dispatch verification email via Firebase Auth SMTP (Resend → noreply@invoiceproin.com)
+    let verificationEmailSent = false;
+    try {
+      await sendEmailVerification(userCredential.user);
+      verificationEmailSent = true;
+    } catch (verifyErr) {
+      console.warn('[Firebase Auth] Verification email could not be sent:', verifyErr);
+    }
+
     const authUser = mapFirebaseUser(userCredential.user);
     sessionStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(authUser));
     localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(authUser));
     notifyListeners(authUser);
-    return { user: authUser, error: null };
+    return { user: authUser, error: null, verificationEmailSent };
   } catch (err: any) {
     let friendlyMessage = err.message;
     if (err.code === 'auth/email-already-in-use') {

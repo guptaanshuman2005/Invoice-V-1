@@ -128,11 +128,15 @@ const Auth: React.FC<AuthProps> = ({ onBack, initialView = 'login' }) => {
 
     setIsSubmitting(true);
     try {
-      const { user, error } = await signUpWithFirebase(name, email, password);
+      const { user, error, verificationEmailSent } = await signUpWithFirebase(name, email, password);
       if (error) {
         setFormError(error);
       } else if (user) {
-        toast.success(`Account created successfully! Welcome, ${user.name}.`);
+        toast.success(
+          verificationEmailSent
+            ? `Welcome, ${user.name}! Check ${user.email} to verify your account.`
+            : `Account created successfully! Welcome, ${user.name}.`
+        );
         trackEvent('user_signup', { userId: user.id, method: 'password' });
       }
     } catch (err: any) {
