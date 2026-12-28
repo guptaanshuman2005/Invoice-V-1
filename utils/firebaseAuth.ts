@@ -18,6 +18,7 @@ import {
   onAuthStateChanged,
   GoogleAuthProvider,
   signInWithPopup,
+  getAdditionalUserInfo,
   browserPopupRedirectResolver,
   User as FirebaseUser
 } from 'firebase/auth';
@@ -195,14 +196,15 @@ export async function signInWithFirebase(
  * 1-Click Google Sign-In with popup
  * No redirects, no redirect_uri_mismatch errors.
  */
-export async function signInWithGoogle(): Promise<{ user: AuthUser | null; error: string | null }> {
+export async function signInWithGoogle(): Promise<{ user: AuthUser | null; error: string | null; isNewUser?: boolean }> {
   try {
     const result = await signInWithPopup(auth, googleProvider, browserPopupRedirectResolver);
+    const isNewUser = Boolean(getAdditionalUserInfo(result)?.isNewUser);
     const authUser = mapFirebaseUser(result.user);
     sessionStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(authUser));
     localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(authUser));
     notifyListeners(authUser);
-    return { user: authUser, error: null };
+    return { user: authUser, error: null, isNewUser };
   } catch (err: any) {
     console.error('[Google Auth Error]', err);
     if (err.code === 'auth/popup-closed-by-user' || err.code === 'auth/cancelled-popup-request') {

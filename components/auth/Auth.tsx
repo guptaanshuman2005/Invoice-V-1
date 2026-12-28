@@ -10,6 +10,7 @@ import {
   sendPasswordReset 
 } from '../../utils/firebaseAuth';
 import { trackEvent } from '../../utils/analytics';
+import { sendWelcomeEmail } from '../../utils/emailService';
 import { toast } from 'sonner';
 
 export type AuthView = 'login' | 'signup' | 'forgotPassword' | 'resetSent';
@@ -150,12 +151,15 @@ const Auth: React.FC<AuthProps> = ({ onBack, initialView = 'login' }) => {
     setIsSubmitting(true);
     setFormError('');
     try {
-      const { user, error } = await signInWithGoogle();
+      const { user, error, isNewUser } = await signInWithGoogle();
       if (error) {
         setFormError(error);
       } else if (user) {
         toast.success(`Welcome, ${user.name}!`);
         trackEvent('user_login', { userId: user.id, method: 'google' });
+        if (isNewUser && user.email) {
+          void sendWelcomeEmail({ to: user.email, userName: user.name });
+        }
       }
     } catch (err: any) {
       setFormError('Failed to sign in with Google. Please try email login.');
